@@ -1,4 +1,56 @@
+# «Простые заявки» · ревью реализации Android A3
+
+## Результаты проверки и замечания для A3.1
+
+[Код A3](https://github.com/tegasae/simple_tickets_android/commit/36d1d291df1d6ac2b7509c6f8d4d89db24b16215) · [решения владельца](ANSWERS.md) · [новое задание](TASK.md)
+
+**Результат.** В исходной сборке можно просматривать свои заявки на учебных данных. Владелец подтвердил установку на одном телефоне. [Отчёт A3](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/docs/consilium/REPORT.md#L536-L558) фиксирует 28 успешных тестов на JVM и ограничение эмулятора. Это разные проверки. В ходе подготовки задания повторный запуск Gradle и проверка конкретного телефона не выполнялись. Замечания ниже получены при анализе кода. Для каждого требуются воспроизведение или обоснованное опровержение, тест и повторная проверка.
+
+### A3-R1. Поздний ответ в одном сеансе
+
+**Высокий приоритет.** [Reader.load](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/main/java/ru/tegasae/tickets/Reader.kt#L87-L135) отменяет старую задачу и сверяет номер загрузки перед показом результата. [Api.exchange](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/main/java/ru/tegasae/tickets/Api.kt#L49-L57) выполняет синхронный запрос. В [Session.read](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/main/java/ru/tegasae/tickets/Api.kt#L153-L178) устаревшая ошибка ещё может вызвать [обновление токенов или переоценку прав](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/main/java/ru/tegasae/tickets/Api.kt#L114-L150) до проверки актуальности в Reader. При потере ответа на refresh такой запрос может завершить действующий сеанс.
+
+1. Не выходя из учётной записи, открыть №42 и удержать ответ о контакте №12. Обновить карточку и показать контакт №13. Использовать управляемый барьер, без случайных задержек.
+2. В двух тестах вернуть старому запросу 401 и 403. После окончания обработки сверить счётчики. Устаревшая ошибка не должна запустить refresh, запрос прав или повтор GET. Экран, контакт и права актуальной загрузки сохранены. Следующее чтение успешно.
+3. Отдельно доказать сохранность уже начатой ротации и корректный отзыв при выходе. Для актуальных параллельных 401 остаётся одна ротация на пару и максимум один повтор разрешённого GET. Потеря действующего refresh требует нового входа. Проверить смену сервера при одинаковых ID сотрудников и заявок.
+
+[Действующие тесты](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/test/java/ru/tegasae/tickets/ReaderTest.kt#L158-L262) покрывают поздний успех, смену сотрудника и выход во время ротации. Нужны также описанные ошибки внутри одного входа.
+
+### A3-R2. Справочник задерживает показ списка
+
+[Reader.load](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/main/java/ru/tegasae/tickets/Reader.kt#L94-L118) ждёт `awaitAll()` для всех уникальных организаций в очереди. В [учебном сервере](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/debug/java/ru/tegasae/tickets/Loopback.kt#L27-L44) восемь слотов для соединений. Медленный ответ вне экрана задерживает показ уже проверенных строк.
+
+Проверить список с более чем восемью организациями и повторами. Удержать ответ видимой организации. Список и действия должны оставаться доступными. Загружать сведения видимых строк с учётом прав, ограничением параллелизма и объединением повторяющихся запросов. Проверить прокрутку туда и обратно, отзыв доступа, отказ одной организации, фильтр и смену профиля. Поиск по клиенту должен находить и строки за пределами видимой области. Проверить случай, когда совпадение есть только на следующей странице.
+
+### A3-R3. «Назад» из корня и возврат
+
+В [MainActivity](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/main/java/ru/tegasae/tickets/MainActivity.kt#L57-L78) обработчик включён только в карточке. [План A2](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/docs/consilium/REPORT.md#L312-L314) требует сворачивания из корня. Учесть [различие системного поведения на Android 11 и 12+](https://developer.android.com/guide/components/activities/tasks-and-back-stack).
+
+Проверить API 30 и API 31+. «Назад» сначала закрывает клавиатуру, ⋮ или диалог, затем возвращает из карточки в прежний список с фильтром, позицией и фокусом. В корне приложение сворачивается. На возврате прежние защищённые сведения скрыты до сверки прав. После завершения процесса нужен новый сеанс с учётом настройки автовхода. После явного выхода повторный запуск ждёт ручной авторизации.
+
+### Дополнительная проверка после изменения требований
+
+- [Сетевой клиент A3](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/main/java/ru/tegasae/tickets/Api.kt#L42-L53) ограничен локальным HTTPS. Относительные пути с ведущим слешем могут удалить префикс сервера. Согласовать с [манифестом](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/main/AndroidManifest.xml#L1-L18) явный HTTP, отказ от понижения HTTPS и изоляцию профилей. Сохранить автономную проверку без подключения к рабочей системе.
+- [Разбор карточки A3](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/main/java/ru/tegasae/tickets/Ticket.kt#L54-L78) отбрасывает чужие назначения. Сохранить эту проверку для собственных очередей. Для «Входящих», проверки и истории проверять основания доступа конкретной выборки. Проверить просмотр чужого исполнителя и закрытой заявки без разрешения лишних действий.
+- [Тест крупного шрифта](https://github.com/tegasae/simple_tickets_android/blob/36d1d291df1d6ac2b7509c6f8d4d89db24b16215/app/src/test/java/ru/tegasae/tickets/LocalScreenTest.kt#L13-L46) использовал 360 dp и 180%. Нужна отдельная проверка 320 dp и 200%, обеих тем, клавиатуры и TalkBack. В макете проверена логика на учебных данных. Визуальный осмотр макета в браузере и нативные испытания этой версии ещё предстоят.
+- [Успешный запуск сборки A3](https://github.com/tegasae/simple_tickets_android/actions/runs/50654522452) использует [заранее указанный SHA](https://github.com/tegasae/simple_tickets_android/blob/3c0d544b388bf8b2c66f5e3787bb8cd3bc2d7d9e/.github/workflows/a3-apk.yml#L13-L33). Повтор этого запуска снова соберёт A3. Для следующего APK проверить SHA исходников в журнале, файл, размер, подпись и SHA-256 именно этой сборки. Не переносить старую контрольную сумму.
+
+### База серверного контракта
+
+Для подготовки задания проверена [ветка main бэкенда на `f8d75a2`](https://github.com/tegasae/simple_tickets/tree/f8d75a292cbe386ce54a15d866b7842cfeb2081d). Между `b9e7a61` и `f8d75a2` список изменённых путей не содержит исходников `src/`. Поведение конкретной установки не проверялось. Восемь маршрутов A3 покрывали просмотр и сеанс. Для новых сценариев отдельно сверить [команды и выборки](https://github.com/tegasae/simple_tickets/blob/f8d75a292cbe386ce54a15d866b7842cfeb2081d/src/web/routers/admin/tickets.py), [переходы](https://github.com/tegasae/simple_tickets/blob/f8d75a292cbe386ce54a15d866b7842cfeb2081d/src/domain/statuses/rules/ticket_status_transition.py) и [права исполнения](https://github.com/tegasae/simple_tickets/blob/f8d75a292cbe386ce54a15d866b7842cfeb2081d/src/application/services/ticket_service.py#L955-L1011).
+
+---
+
+<details>
+<summary>Архив проверок A1, A2 и серверного контракта до реализации A3</summary>
+
 # Независимое ревью · «Простые заявки» для Android
+
+## Сверка бэкенда для A3
+
+**Замечание по двум отсутствовавшим модулям закрыто для [`simple_tickets/main` · b9e7a61](https://github.com/tegasae/simple_tickets/tree/b9e7a61807a88b7afc35a2526945a7c69bcb8c74).** Все прежние файлы `src/` [совпадают с версией 07c9638](https://github.com/tegasae/simple_tickets/compare/07c9638a81fc9d6fe6ed25b14037245d6a265a0b...b9e7a61807a88b7afc35a2526945a7c69bcb8c74). Добавлены [ticket_report.py](https://github.com/tegasae/simple_tickets/blob/b9e7a61807a88b7afc35a2526945a7c69bcb8c74/src/domain/repositories/ticket_report.py) и [ticket_report_dto.py](https://github.com/tegasae/simple_tickets/blob/b9e7a61807a88b7afc35a2526945a7c69bcb8c74/src/application/dto/ticket_report_dto.py). Проверены определения трёх классов и константы `MAX_TICKET_REPORT_ID` в первом модуле, а также шести классов DTO, которые [импортирует сервис](https://github.com/tegasae/simple_tickets/blob/b9e7a61807a88b7afc35a2526945a7c69bcb8c74/src/application/services/ticket_report_service.py#L3-L19) из второго. Проверка статическая. Бэкенд и его тесты не запускались, состояние развёрнутого сервера не проверялось.
+
+Для A3 сверены все восемь маршрутов из [контракта A2](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/REPORT.md#L339-L358). [Список по текущему исполнителю](https://github.com/tegasae/simple_tickets/blob/b9e7a61807a88b7afc35a2526945a7c69bcb8c74/src/web/routers/admin/tickets.py#L423-L450) по-прежнему возвращает массив `TicketResponse`. Добавленные тесты [общей очереди](https://github.com/tegasae/simple_tickets/blob/b9e7a61807a88b7afc35a2526945a7c69bcb8c74/tests/test_ticket_pagination.py#L14-L75), [выборки по организации](https://github.com/tegasae/simple_tickets/blob/b9e7a61807a88b7afc35a2526945a7c69bcb8c74/tests/test_client_ticket_pagination.py#L89-L116) и [потоковой выдачи](https://github.com/tegasae/simple_tickets/blob/b9e7a61807a88b7afc35a2526945a7c69bcb8c74/tests/test_ticket_streams.py#L20-L42) относятся к другим маршрутам. Условия приёмки A3 и состав сетевых запросов сохранены.
 
 ## A2 · первая итерация
 
@@ -22,14 +74,14 @@
 1. **Обслуживание.** В [макете списка](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/REPORT.md#L255-L273) два примера срочности. [TicketUrgency](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/ticket_components.py#L53-L69) допускает ещё `maintenance`. [Веб-клиент v3](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/simple_tickets_frontend_v3/src/shared/i18n/messages.js#L227-L229) показывает «Обслуживание». Добавить случай, когда это единственная заявка инженера. Проверить подпись в списке и карточке, затем порядок в смешанной очереди. Предлагаю оставлять срочные первыми, остальные упорядочивать по плановому времени и номеру.
 2. **Поздний ответ в той же карточке.** Для №42 задержать ответ с данными первого контакта. При обновлении вернуть другой контакт, затем разрешить старому ответу завершиться. Повторить с отзывом права `user.view`. Первый контакт не должен появиться ни на экране, ни в озвучивании. В этих случаях сотрудник и номер заявки те же, поэтому нужна проверка конкретной загрузки, как предусмотрено [архитектурой A2](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/REPORT.md#L369-L374).
 
-### Что ограничивает интеграцию
+### История замечания по ревизии 07c9638
 
-В [src/web/main.py](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/main.py#L30-L53) импорт маршрутов отчётности выполняется до вызова `create_app()`. [Роутер отчётов](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/reports.py#L5-L9) импортирует фильтры отчётов и [фабрику сервисов](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/factory.py#L3-L12). Фабрика подключает [TicketReportService](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/services/ticket_report_service.py#L3-L19). В дереве этой ревизии отсутствуют два модуля, которые импортирует сервис.
+В [src/web/main.py](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/main.py#L30-L53) импорт маршрутов отчётности выполняется до вызова `create_app()`. [Роутер отчётов](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/reports.py#L5-L9) импортирует фильтры отчётов и [фабрику сервисов](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/factory.py#L3-L12). Фабрика подключает [TicketReportService](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/services/ticket_report_service.py#L3-L19). В ревизии `07c9638` отсутствовали два модуля, которые импортирует сервис.
 
 - `src/domain/repositories/ticket_report.py`
 - `src/application/dto/ticket_report_dto.py`
 
-В чистой копии это может помешать запуску всего API, включая вход и просмотр. Состояние развёрнутого сервера неизвестно. Для A3 подходит локальная имитация HTTPS с вымышленными данными. Перед интеграцией отдельно подтвердить полноту поставки и получить разрешённый стенд. Бэкенд в рамках Android не запускать и не исправлять.
+Риск относился к проверенной в A2 ревизии `07c9638`. [Повторная сверка](#сверка-бэкенда-для-a3) закрывает это замечание для `b9e7a61`. Интеграция с отдельным стендом по-прежнему требует разрешения владельца.
 
 ## A1 · архив проверки перед A2
 
@@ -92,3 +144,5 @@
 - **«Мои заявки».** Сопоставить [выборку по исполнителю](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/tickets.py#L423-L439) с правилом [текущего назначения](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/ticket.py#L364-L380). Условие — `current_executor_id` равен идентификатору вошедшего сотрудника. Поле [last_executor_id](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/assemblers/assembler.py#L97-L105) для фильтра не подходит. После переназначения обновить список у обоих инженеров.
 - **Место выезда.** Предлагаю показывать [адрес организации](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/models/clients.py#L41-L45) и [комментарий действующего назначения](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/ticket.py#L581-L595) с отдельными подписями. В ответе API [комментарии статусов и общие комментарии различаются](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/assemblers/assembler.py#L44-L71). При переназначении проверить, что старое указание о выезде не показано как текущее. Свободный текст может содержать и другие сведения.
 - **Черновики.** При потере связи проверить, что введённое остаётся доступным тому же инженеру и восстановление сети само по себе не отправляет команду. Согласовать состав и срок хранения. См. [ответ A1-Q2](ANSWERS.md).
+
+</details>
