@@ -69,7 +69,7 @@ internal class Reader(private val connect: () -> Loopback = {
     }
     fun reconciled() {
         val current = state.value
-        if (current.loading || current.checking || current.error.isNotEmpty() ||
+        if (current.loading || current.checking || current.partial || current.error.isNotEmpty() ||
             lastOutcome != Outcome.UNKNOWN) return
         forgetResult(force = true)
         state.value = current.copy(message = "", outcome = null)

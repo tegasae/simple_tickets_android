@@ -398,7 +398,8 @@ class ReaderTest {
         val seen = CountDownLatch(1)
         val release = CountDownLatch(1)
         start { q ->
-            if (!q.path.contains("/page?")) sample.respond(q)
+            if (q.path.endsWith("/comments")) null
+            else if (!q.path.contains("/page?")) sample.respond(q)
             else {
                 val cursor = q.path.substringAfter("after_ticket_id=").toInt()
                 val id = when (cursor) { 0 -> 11; 11 -> 19; else -> 21 }
@@ -413,11 +414,15 @@ class ReaderTest {
             }
         }
         enter()
+        val ticket = runAction { open(42) }.rows.single()
+        runAction { send(Command(Action.NOTE, ticket, "Сверка")) }
         runAction { switch(Board.HISTORY) }
         runBlocking(main) { reader.filter(Choice(1, "Север")) }
         assertTrue(seen.await(5, TimeUnit.SECONDS))
         val partial = runBlocking { withTimeout(4000) { reader.page.first { it.partial } } }
         assertEquals(19L, partial.rows.single().id)
+        runBlocking(main) { reader.reconciled() }
+        assertEquals(Outcome.UNKNOWN, reader.page.value.outcome)
         release.countDown()
         settle()
         assertTrue(reader.page.value.partial && reader.page.value.readIssue.contains("часть"))
@@ -425,6 +430,9 @@ class ReaderTest {
         val complete = runAction { refresh() }
         assertEquals(setOf(19L, 21L), complete.rows.map { it.id }.toSet())
         assertEquals(completed, complete.rows.map { it.code }.toSet())
+        assertEquals(Outcome.UNKNOWN, complete.outcome)
+        runBlocking(main) { reader.reconciled() }
+        assertNull(reader.page.value.outcome)
         assertEquals(complete.rows.sortedByDescending { it.finished }, complete.rows)
     }
 

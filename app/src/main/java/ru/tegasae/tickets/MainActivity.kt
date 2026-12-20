@@ -219,7 +219,7 @@ private fun Workspace(page: Page, reader: Reader) {
                     }
                 }
             }
-            if (uncertain && !page.loading && page.error.isBlank()) {
+            if (uncertain && !page.loading && !page.partial && page.error.isBlank()) {
                 TextButton(reader::reconciled, action) { Text("Я сверил данные") }
             }
             if (t != null) {
