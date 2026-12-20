@@ -1,16 +1,49 @@
 # Независимое ревью · «Простые заявки» для Android
 
+## A2 · первая итерация
+
+**Рекомендую перейти к реализации просмотра после отдельного поручения владельца.** [Ответы на A2-Q1 и A2-Q2](ANSWERS.md#согласование-a2) получены после публикации отчёта. Вопросы о черновиках, результате работы и конкурирующих изменениях не мешают просмотру. [Проект задания A3](TASK.md) ограничен первой из восьми итераций.
+
+В [коммите e96c377](https://github.com/tegasae/simple_tickets_android/commit/e96c377e0bee7383df7e74c8e67f3a39354e7ffe) изменены только [отчёт](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/REPORT.md#L227-L235), [вопросы](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/QUESTIONS.md#L81-L105) и [реестр решений](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/DECISIONS.md#L74-L87). Материалы A1 сохранены. Проверены [макеты](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/REPORT.md#L237-L312), [контракт](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/REPORT.md#L339-L358) и [критерии приёмки](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/REPORT.md#L424-L437). В этой ревизии Android нет кода приложения и APK. Проверка статическая, без подключения к серверу.
+
+### Что подтверждают исходники
+
+В [ревизии бэкенда 07c9638](https://github.com/tegasae/simple_tickets/tree/07c9638a81fc9d6fe6ed25b14037245d6a265a0b) найдены все восемь пар «метод и путь» из проекта A2. Для сеанса нужны три POST, для данных — пять GET.
+
+| Сценарий | Что проверять в A3 |
+| --- | --- |
+| Вход, продление и выход | [Маршруты сотрудника](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/auth.py#L46-L77) принимают форму при входе и JSON с refresh-токеном при продлении и выходе из текущего сеанса. [SharedSessionAuthManager.refresh](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/auth/services/shared_sessions.py#L48-L79) заменяет старый токен. При двух одновременных ответах 401 для одной пары токенов проверить, что ушёл один запрос продления. При потере его ответа нужен повторный вход. |
+| «Мои заявки» | [Права](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/admins.py#L117-L137) и [два маршрута заявок](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/tickets.py#L423-L479) позволяют запросить список и затем перечитать карточку. [Сервис](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/services/ticket_service.py#L1262-L1277) проверяет `ticket.view` и использует запрошенный ID. На обоих экранах сравнивать `current_executor_id` с числовым ID вошедшего сотрудника. [Статус проверки](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/statuses/rules/ticket_state_rule.py#L51-L65) сохраняет назначение. |
+| Место выезда | [Ticket.current_executor_id](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/ticket.py#L364-L380) ищет последнее действующее назначение. [TicketAssembler.to_dto](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/assemblers/assembler.py#L44-L61) передаёт комментарий в истории. Показывать его отдельно от адреса. При пустом новом комментарии не подставлять предыдущий адрес из истории. |
+| Организация и контакт | Для [организации](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/clients.py#L132-L151) и [контакта](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/users.py#L168-L185) нужны отдельные права [client.view](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/services/client_service.py#L281-L298) и [user.view](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/services/user_service.py#L588-L605). Брать `contact_user_id`, сверять сотрудника и организацию в ответе. Отказ справочника скрывает только соответствующий блок. |
+
+### Два дополнения к проверкам
+
+1. **Обслуживание.** В [макете списка](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/REPORT.md#L255-L273) два примера срочности. [TicketUrgency](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/ticket_components.py#L53-L69) допускает ещё `maintenance`. [Веб-клиент v3](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/simple_tickets_frontend_v3/src/shared/i18n/messages.js#L227-L229) показывает «Обслуживание». Добавить случай, когда это единственная заявка инженера. Проверить подпись в списке и карточке, затем порядок в смешанной очереди. Предлагаю оставлять срочные первыми, остальные упорядочивать по плановому времени и номеру.
+2. **Поздний ответ в той же карточке.** Для №42 задержать ответ с данными первого контакта. При обновлении вернуть другой контакт, затем разрешить старому ответу завершиться. Повторить с отзывом права `user.view`. Первый контакт не должен появиться ни на экране, ни в озвучивании. В этих случаях сотрудник и номер заявки те же, поэтому нужна проверка конкретной загрузки, как предусмотрено [архитектурой A2](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/REPORT.md#L369-L374).
+
+### Что ограничивает интеграцию
+
+В [src/web/main.py](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/main.py#L30-L53) импорт маршрутов отчётности выполняется до вызова `create_app()`. [Роутер отчётов](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/reports.py#L5-L9) импортирует фильтры отчётов и [фабрику сервисов](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/factory.py#L3-L12). Фабрика подключает [TicketReportService](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/services/ticket_report_service.py#L3-L19). В дереве этой ревизии отсутствуют два модуля, которые импортирует сервис.
+
+- `src/domain/repositories/ticket_report.py`
+- `src/application/dto/ticket_report_dto.py`
+
+В чистой копии это может помешать запуску всего API, включая вход и просмотр. Состояние развёрнутого сервера неизвестно. Для A3 подходит локальная имитация HTTPS с вымышленными данными. Перед интеграцией отдельно подтвердить полноту поставки и получить разрешённый стенд. Бэкенд в рамках Android не запускать и не исправлять.
+
+## A1 · архив проверки перед A2
+
 **A1 · достаточно для доработки проекта.** В [коммите 92d630f](https://github.com/tegasae/simple_tickets_android/commit/92d630f78abe7850439d4587492c3b83480158fe) изменены только [отчёт](https://github.com/tegasae/simple_tickets_android/blob/92d630f78abe7850439d4587492c3b83480158fe/docs/consilium/REPORT.md), [вопросы](https://github.com/tegasae/simple_tickets_android/blob/92d630f78abe7850439d4587492c3b83480158fe/docs/consilium/QUESTIONS.md) и [решения](https://github.com/tegasae/simple_tickets_android/blob/92d630f78abe7850439d4587492c3b83480158fe/docs/consilium/DECISIONS.md). Ревизия бэкенда в отчёте совпала с [проверенной версией](https://github.com/tegasae/simple_tickets/tree/07c9638a81fc9d6fe6ed25b14037245d6a265a0b) `07c9638a81fc9d6fe6ed25b14037245d6a265a0b`. Проверка статическая. Сервер, тесты и приложение не запускались.
 
-**Рекомендация.** Доработать уже показанные материалы второго этапа по [заданию A2](TASK.md). Первую итерацию ограничить входом, просмотром своих заявок и карточки, обновлением и выходом. Приём и назначение оставить в проекте, а допуск к работе с реальными заявками решать отдельно. Общего согласования второго этапа и разрешения на разработку пока нет.
+**Рекомендация.** Доработать уже показанные материалы второго этапа по [заданию A2](https://github.com/tegasae/simple_tickets_android/blob/e96c377e0bee7383df7e74c8e67f3a39354e7ffe/docs/consilium/TASK.md). Первую итерацию ограничить входом, просмотром своих заявок и карточки, обновлением и выходом. Приём и назначение оставить в проекте, а допуск к работе с реальными заявками решать отдельно. Общего согласования второго этапа и разрешения на разработку пока нет.
 
-## Что означает частичный перенос
+### Что означает частичный перенос
 
 - **A1-Q3.** Первоначальная формулировка неизвестна. Сохранить пробел и номер. Для подготовки сценария просмотра есть явные требования и проверяемые методы API. Если при проектировании обнаружится конкретная недостающая предпосылка, задать новый вопрос с собственным номером.
 - **A1-Q5.** В [записи консилиума](https://github.com/tegasae/simple_tickets_android/blob/92d630f78abe7850439d4587492c3b83480158fe/docs/consilium/QUESTIONS.md#L50-L60) сохранился смысл рекомендации. В первой версии нет обещания срочного вызова при заблокированном телефоне. Ручное обновление и обновление при возврате входят в обсуждённый вариант. Интервал опроса и фоновая доставка не согласованы.
 - **Этап 2.** В [отчёте](https://github.com/tegasae/simple_tickets_android/blob/92d630f78abe7850439d4587492c3b83480158fe/docs/consilium/REPORT.md#L170-L181) есть краткое описание макетов, технологий и восьми итераций. Самих изображений нет. Для согласования нужны доступные владельцу макеты и точные критерии первой итерации. Пересоздавать историю первого этапа не требуется.
 
-## Главный риск · можно снять чужое назначение
+### Главный риск · можно снять чужое назначение
 
 В дополнение к первому ревью проверен сценарий из [отчёта A1](https://github.com/tegasae/simple_tickets_android/blob/92d630f78abe7850439d4587492c3b83480158fe/docs/consilium/REPORT.md#L130-L140). Дежурный видит новую заявку. Коллега успевает принять её и назначить инженера. После этого на сервер приходит команда «Принять» с телефона дежурного.
 
@@ -20,7 +53,7 @@
 
 **Что делать в проекте.** Предлагать «Принять» только для трёх входящих статусов. Перечитывать карточку и полномочия перед действием. При изменении показывать актуального исполнителя. Это уменьшает риск, но оставляет промежуток между GET и PATCH. До отдельного решения по A2-Q5 проверять приём и назначение на синтетических сценариях. Для строгой гарантии можно отдельно предложить серверу атомарную проверку ожидаемой версии или допустимого исходного состояния. Изменение бэкенда в это задание не входит.
 
-## Уточнения к матрице API
+### Уточнения к матрице API
 
 | Область | Что подтверждено и что исправить в проекте |
 | --- | --- |
@@ -34,11 +67,11 @@
 
 [Тесты рабочего процесса](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/tests/test_ticket_workflows.py#L118-L194) содержат примеры самоназначения горячей линии и движения связанной заявки до подтверждения клиентом. Изучены только исходники. Полное покрытие горячей линии и испытания на устройстве остаются за рамками этой проверки.
 
-## Первоначальное ревью A1
+### Первоначальное ревью A1
 
 Ниже сохранены выводы до публикации [материалов консилиума](https://github.com/tegasae/simple_tickets_android/blob/92d630f78abe7850439d4587492c3b83480158fe/docs/consilium/REPORT.md). Последующие уточнения владельца собраны в [ANSWERS.md](ANSWERS.md).
 
-### Может ли инженер записать заявку?
+#### Может ли инженер записать заявку?
 
 Да, если у сотрудника есть право создать заявку. Кто обязан разбирать новые обращения во время дежурства, определяет владелец процесса. Должность сама по себе не даёт всех [прав сотрудника](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/rbac/permissions.py#L25-L32).
 
@@ -48,13 +81,13 @@
 | [Принять уже созданную заявку](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/services/ticket_service.py#L508-L525) | Требуется `ticket.accepted` и допустимый переход статуса. Если это право есть у создателя, сервис [принимает заявку при создании](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/services/ticket_service.py#L216-L232). |
 | [Назначить исполнителя](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/services/ticket_service.py#L647-L671) | Для назначения другого сотрудника нужно `ticket.assign_executor`. Самоназначение требует `ticket.at_work_remote`, рекомендации удалённой работы, допустимого статуса и отсутствия другого текущего исполнителя. Сервис также [сверяет отдел исполнителя и заявки](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/services/ticket_service.py#L237-L270). |
 
-### Где возможны дубли и конфликты
+#### Где возможны дубли и конфликты
 
 1. **Один инженер, пропавший ответ.** Сервер мог создать заявку, пока телефон терял связь. Для [этого маршрута](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/tickets.py#L104-L132) повтор того же запроса тем же сотрудником с тем же `Idempotency-Key` позволяет [получить сохранённый результат](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/idempotency.py#L128-L170), пока запись действует и проверка доступа проходит. Новый ключ может привести к повторному созданию. Гарантию надо проверять отдельно для каждой операции.
 2. **Два инженера, один звонок.** Если оба независимо создали обращения, их ключи относятся к разным сотрудникам. Этот механизм не распознаёт один и тот же звонок. Стоит показать недавние обращения организации перед отправкой, если это позволяет API. Автоматически объединять заявки по похожему тексту рискованно.
 3. **Два человека меняют существующую заявку.** Пока один инженер открывал карточку, коллега уже принял заявку. При одновременной записи возможен [конфликт версий](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/adapters/repositories/ticket_repository.py#L410-L424). Если второй запрос увидел обновлённый статус, переход уже может быть недопустим. [Обработчики ошибок](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/main.py#L65-L73) возвращают HTTP 409 для `OptimisticLockError` и 400 для `DomainOperationError`. Сам код ответа ещё не доказывает гонку. Предлагаю сохранить ввод, обновить карточку и показать доступные действия без автоматического повтора команды.
 
-### Что проверить при проектировании
+#### Что проверить при проектировании
 
 - **«Мои заявки».** Сопоставить [выборку по исполнителю](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/routers/admin/tickets.py#L423-L439) с правилом [текущего назначения](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/ticket.py#L364-L380). Условие — `current_executor_id` равен идентификатору вошедшего сотрудника. Поле [last_executor_id](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/assemblers/assembler.py#L97-L105) для фильтра не подходит. После переназначения обновить список у обоих инженеров.
 - **Место выезда.** Предлагаю показывать [адрес организации](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/web/models/clients.py#L41-L45) и [комментарий действующего назначения](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/domain/ticket.py#L581-L595) с отдельными подписями. В ответе API [комментарии статусов и общие комментарии различаются](https://github.com/tegasae/simple_tickets/blob/07c9638a81fc9d6fe6ed25b14037245d6a265a0b/src/application/assemblers/assembler.py#L44-L71). При переназначении проверить, что старое указание о выезде не показано как текущее. Свободный текст может содержать и другие сведения.
