@@ -42,22 +42,52 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
-      - name: Установить и проверить приложение на Android 11
-        timeout-minutes: 12
+
+  device:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Проверить ревизию и доступ к KVM
         run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
-          image='system-images;android-30;default;x86_64'
-          sdkmanager "$image" 'emulator'
-          echo no | avdmanager create avd -n test30 -k "$image" -d pixel_4
-          emulator -avd test30 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.txt" 2>&1 &
-          trap 'adb emu kill || true' EXIT
-          timeout 240 adb wait-for-device
-          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
-          adb shell input keyevent 82
-          for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
-            adb shell settings put global "$setting" 0
-          done
-          ./gradlew --no-daemon connectedDebugAndroidTest
+          test -w /dev/kvm
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: Проверить приложение на Android 11
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          ram-size: 3072M
+          heap-size: 512M
+          cores: 2
+          disable-linux-hw-accel: false
+          disable-animations: true
+          enable-hw-keyboard: true
+          emulator-boot-timeout: 480
+          script: |
+            adb shell input keyevent 82
+            echo "::notice::Android 11 booted"
+            ./gradlew --no-daemon connectedDebugAndroidTest
+      - name: Сводка проверок устройства
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          tests = [t for p in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
+                   for t in ET.parse(p).iter("testcase")]
+          print(f"::notice::Device tests recorded = {len(tests)}")
+          for t in tests:
+              if t.find("failure") is not None or t.find("error") is not None:
+                  print(f"::error::Device test failed - {t.get('name')}")
+          if not tests:
+              raise SystemExit("No instrumentation results")
+          PY
