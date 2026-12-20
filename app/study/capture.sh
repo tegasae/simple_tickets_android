@@ -37,6 +37,10 @@ collect() {
         grep -Eo '(Journey|PhoneJourney)\.kt:[0-9]+' "$RUNNER_TEMP/study.txt" | while read -r loc; do echo "::error::$version $width $loc"; done
         exit 1
     fi
+    for info in "$out"/*.txt; do
+        [[ "$info" == *-frames.txt ]] && continue
+        grep -q "widthDp=$width fontScale=$scale .*theme=$theme " "$info"
+    done
     if test "$width" = 360; then
         grep -q 'ime=true' "$out/search.txt"
         for f in list profile card search confirmed-refresh-failed; do test -s "$out/$f.png"; done

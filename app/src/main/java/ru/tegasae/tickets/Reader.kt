@@ -257,10 +257,10 @@ internal class Reader(private val connect: () -> Loopback = {
         Dispatchers.IO + active.stamp.asContextElement(request) + ActionTrace.current.asContextElement(source)
 
     // Called on Main. No publication (including history progress) can clear a concurrent rights check.
-    private suspend fun publish(active: Session, request: Long, version: Long, block: () -> Unit) {
+    private suspend fun publish(active: Session, request: Long, version: Long, source: ActionTrace?, block: () -> Unit) {
         while (generation == request && active === session) {
             if (active.publish(request, version, block)) return
-            withContext(io(active, request)) { active.awaitAccess() }
+            withContext(io(active, request, source)) { active.awaitAccess() }
         }
         throw Obsolete()
     }
@@ -287,13 +287,12 @@ internal class Reader(private val connect: () -> Loopback = {
                     val item = id?.let { active.ticket(it) }
                     val who = active.actor(local, pending.board == Board.HISTORY || item?.closed == true ||
                         item?.code == "ready_for_review" && "ticket.executed.department" in active.grants)
-                    active.awaitAccess()
                     val approved = filter.takeIf { CLIENT in who }
                     val queue = if (id == null) active.board(who, pending.board, approved?.id ?: 0) { rows ->
                         active.awaitAccess()
                         viewModelScope.launch {
                             try {
-                                publish(active, request, version) {
+                                publish(active, request, version, source) {
                                     if (state.value.loading || state.value.partial && state.value.readIssue.isBlank() &&
                                         rows.size > state.value.rows.size) {
                                         if (state.value.loading) restore(rows)
@@ -341,7 +340,7 @@ internal class Reader(private val connect: () -> Loopback = {
                         forgetResult()
                         result.copy(outcome = null, message = result.message.removePrefix(message).trim())
                     } else result
-                    publish(active, request, result.revision) {
+                    publish(active, request, result.revision, source) {
                         state.value = updated.copy(companies = state.value.companies, missing = state.value.missing)
                     }
                     if (id != null) enrich(active, updated, request)
@@ -371,7 +370,7 @@ internal class Reader(private val connect: () -> Loopback = {
             if (generation != request) return@launch
             val error = answer.exceptionOrNull()
             if (error is SignInAgain || error is RightsUnavailable || error is Obsolete || error is AccessChanged) throw error
-            publish(active, request, page.revision) {
+            publish(active, request, page.revision, source) {
                 if (error == null) state.value = apply(state.value, answer.getOrThrow())
                 else {
                     snapshot(ActionTrace.Check.UNAVAILABLE, source)
@@ -451,7 +450,7 @@ internal class Reader(private val connect: () -> Loopback = {
                     }.also { clients = it }
                 }
                 val all = data.await()
-                publish(active, request, revision) { if (CLIENT !in active.grants) throw Forbidden() }
+                publish(active, request, revision, source) { if (CLIENT !in active.grants) throw Forbidden() }
                 if (!registration && board == Board.HISTORY) all else all.filter { it.enabled }
             } else {
                 beginTrace(ActionTrace.Event.DIRECTORY, page.detailId != null)
@@ -462,7 +461,7 @@ internal class Reader(private val connect: () -> Loopback = {
                 }
             }
             if (request != generation) throw Obsolete()
-            publish(active, request, page.revision) {
+            publish(active, request, page.revision, source) {
                 if (active.grants != state.value.actor.rights) throw AccessChanged()
             }
             rows
@@ -491,7 +490,7 @@ internal class Reader(private val connect: () -> Loopback = {
                     } finally { slots.release() }
                 }
                 if (generation != request) return@launch
-                publish(active, request, version) {
+                publish(active, request, version, source) {
                     val page = state.value
                     if (name == null) snapshot(ActionTrace.Check.UNAVAILABLE, source)
                     state.value = if (name == null) page.copy(missing = page.missing + id)
@@ -591,12 +590,12 @@ internal class Reader(private val connect: () -> Loopback = {
     fun logout(message: String = "") {
         generation++
         reading?.cancel()
+        diagnostics(false)
         state.value = Page(message = message)
         if (runCatching { profileStore?.block() }.isFailure)
             state.value = Page(error = "Ошибка хранилища. Проверьте данные входа.")
         discard()
         forgetResult(force = true)
-        diagnostics(false)
         board = Board.MINE
         focus = null
         scoped = false

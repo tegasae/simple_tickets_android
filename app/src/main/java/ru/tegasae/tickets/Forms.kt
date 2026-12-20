@@ -30,14 +30,15 @@ internal fun Directory(reader: Reader, page: Page, kind: Catalog, client: Long =
         Catalog.TEAMS -> "Название отдела"
     }, query) { query = it }
     if (query.isBlank()) return
-    val results = items?.let { suggestions(it.filter(eligible), query, 40) }
+    var count by remember(query) { mutableIntStateOf(40) }
+    val results = items?.let { suggestions(it.filter(eligible), query, count + 1) }
     when {
         error.isNotEmpty() -> { Notice(error); CopyFailure(reader) }
         results == null -> LinearProgressIndicator()
         results.isEmpty() -> Text("Совпадений нет")
         else -> {
-            for (c in results) Suggestion(c, false, onPick)
-            if (results.size == 40) Text("Уточните поиск. Показано до 40 записей.")
+            for (c in results.take(count)) Suggestion(c, false, onPick)
+            if (results.size > count) TextButton({ count += 40 }, action) { Text("Показать ещё") }
         }
     }
 }

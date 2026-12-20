@@ -62,7 +62,9 @@ class PhoneJourney : Journey() {
             }
             image.recycle()
             val config = ui.activity.resources.configuration
-            File(folder(), "$label.txt").writeText("widthDp=${config.screenWidthDp} fontScale=${config.fontScale} ime=$ime")
+            val night = if (config.isNightModeActive) "yes" else "no"
+            File(folder(), "$label.txt").writeText(
+                "widthDp=${config.screenWidthDp} fontScale=${config.fontScale} ime=$ime theme=$night colors=${pixels.size}")
         } finally {
             instrumentation.runOnMainSync { window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) }
         }

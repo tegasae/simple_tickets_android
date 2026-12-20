@@ -76,6 +76,26 @@ class LocalScreenTest : ScreenCases() {
         ui.onNodeWithText("Дежурный филиала").assertDoesNotExist()
     }
 
+    @Config(qualifiers = "w320dp-h640dp-port-night")
+    @Test fun smallPhoneNormalFont() = searchOnSmallPhone(1f)
+
+    @Config(qualifiers = "w360dp-h760dp-port")
+    @Test fun doubleFontAndSearch() = searchOnSmallPhone(2f)
+
+    private fun searchOnSmallPhone(scale: Float) {
+        RuntimeEnvironment.setFontScale(scale)
+        ui.activityRule.scenario.recreate()
+        enter("7")
+        waitFor("№42")
+        ui.onNodeWithTag("register").assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        ui.onNodeWithTag("client-search").performClick().performTextInput("Сев")
+        waitFor("Садовая, 8")
+        ui.onNodeWithText("Садовая, 8").performScrollTo().assertIsDisplayed().performClick()
+        waitFor("№42")
+        ui.onNodeWithTag("ticket-42").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Снять фильтр").assertIsDisplayed()
+    }
+
     @Test fun largeTextAndLandscape() {
         RuntimeEnvironment.setFontScale(1.8f)
         ui.activityRule.scenario.recreate()

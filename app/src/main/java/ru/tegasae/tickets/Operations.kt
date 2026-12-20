@@ -20,6 +20,7 @@ internal fun Session.actor(local: Boolean, departmentRequired: Boolean = true): 
             profile.number("department_id")
         }
     } ?: 0 else 0
+    awaitAccess()
     return Actor(employee, grants, if (allowed(ADMIN)) dept else 0,
         if (local && employee == 7L && ADMIN in grants && "ticket.executed.department" in grants) setOf(8L) else emptySet())
 }
