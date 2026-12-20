@@ -15,22 +15,29 @@ internal fun Directory(reader: Reader, page: Page, kind: Catalog, client: Long =
     var query by remember { mutableStateOf("") }
     var items by remember { mutableStateOf<List<Choice>?>(null) }
     var error by remember { mutableStateOf("") }
-    LaunchedEffect(kind, client) {
+    LaunchedEffect(kind, client, query.isNotBlank()) {
+        if (query.isBlank() || items != null) return@LaunchedEffect
+        error = ""
         if (kind.right !in page.actor) error = "Нет права на справочник"
         else try { items = reader.choices(kind, client) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { error = if (e is Forbidden) "Нет доступа" else "Справочник недоступен. " + errorText(e) }
     }
-    Input("Имя или номер", query) { query = it }
-    val results = items?.filter {
-        eligible(it) && (it.name.contains(query.trim(), true) || it.id.toString().contains(query.trim()))
-    }
+    Input(when (kind) {
+        Catalog.STAFF -> "Имя сотрудника"
+        Catalog.CLIENTS -> "Поиск по клиенту"
+        Catalog.CONTACTS -> "Контактное лицо"
+        Catalog.TEAMS -> "Название отдела"
+    }, query) { query = it }
+    if (query.isBlank()) return
+    val results = items?.let { suggestions(it.filter(eligible), query, 40) }
     when {
-        error.isNotEmpty() -> Notice(error)
+        error.isNotEmpty() -> { Notice(error); CopyFailure(reader) }
         results == null -> LinearProgressIndicator()
         results.isEmpty() -> Text("Совпадений нет")
         else -> {
-            for (c in results.take(40)) OutlinedButton({ onPick(c) }, action) { Text("${c.name} · №${c.id}") }
-            if (results.size > 40) Text("Уточните поиск. Показаны первые 40 из ${results.size}.")
+            for (c in results) Suggestion(c, false, onPick)
+            if (results.size == 40) Text("Уточните поиск. Показано до 40 записей.")
         }
     }
 }
@@ -69,6 +76,7 @@ internal fun CommandForm(a: Action, t: Ticket?, reader: Reader, p: Page, input: 
         var changing by remember { mutableStateOf(false) }
         var confirm by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf("") }
+        val teamLabel = if (team.id == t?.department && team.id > 0) p.department(team.id) else team.name
         val assign = a == Action.GIVE || a == Action.REPLACE
         val kind = pick
         if (kind != null) {
@@ -111,7 +119,7 @@ internal fun CommandForm(a: Action, t: Ticket?, reader: Reader, p: Page, input: 
                     else client = selected
                 }
                 if (client != null && USER in p.actor) OutlinedButton({ pick = Catalog.CONTACTS }, action) {
-                    Text(contact?.name ?: "Выбрать контакт")
+                    Text(contact?.caption ?: "Выбрать контакт")
                 }
                 Input("Тема", title, true) { title = it }
                 Input("Описание", description, true) { description = it }
@@ -125,12 +133,12 @@ internal fun CommandForm(a: Action, t: Ticket?, reader: Reader, p: Page, input: 
             if (a == Action.REPLACE) Text("Сейчас — " + p.person(requireNotNull(t).owner))
             if (a == Action.NEW || assign) {
                 if (DEPT in p.actor && (a == Action.NEW || a == Action.GIVE && OP in p.actor))
-                    OutlinedButton({ pick = Catalog.TEAMS }, action) { Text("Отдел · " + team.name) }
-                else Text("Отдел · " + team.name)
+                    OutlinedButton({ pick = Catalog.TEAMS }, action) { Text("Отдел · " + teamLabel) }
+                else Text("Отдел · " + teamLabel)
             }
             if (assign) {
                 OutlinedButton({ pick = Catalog.STAFF }, action, enabled = team.id > 0) {
-                    Text(executor?.name ?: "Выбрать исполнителя")
+                    Text(executor?.caption ?: "Выбрать исполнителя")
                 }
                 if (team.id != t?.department) Notice("Сначала сохранится отдел, затем назначение.")
             }
@@ -191,7 +199,7 @@ internal fun CommandForm(a: Action, t: Ticket?, reader: Reader, p: Page, input: 
             }
             TextButton(back, action) { Text("Отмена") }
             if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Подтвердите назначение") },
-                text = { Text("№${t?.id} · ${team.name}\n${executor?.name} · №${executor?.id}") },
+                text = { Text("№${t?.id} · $teamLabel\n${executor?.caption}") },
                 confirmButton = { TextButton({ confirm = false; reader.send(cmd) }) { Text("Назначить") } },
                 dismissButton = { TextButton({ confirm = false }) { Text("Отмена") } })
         }

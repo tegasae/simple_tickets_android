@@ -4,7 +4,7 @@ set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 [[ "$(adb get-serialno)" == emulator-* ]]
 trap 'echo "::error::Capture failed on line $LINENO"' ERR
-base=965dee3e302b72a3755c88d3e1979481aa016cd8
+base=e229f97f29dccf83e7acd6222676c4f2e020cefc
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 old="$RUNNER_TEMP/baseline"
 mkdir -p "$old"
@@ -14,10 +14,11 @@ cp "app/src/sharedTest/$dir/Journey.kt" "$old/app/src/sharedTest/$dir/"
 results="$PWD/review"
 pkg=ru.tegasae.tickets.sandbox
 collect() {
-    local version="$1" width="$2" scale="$3" selector="$4"
-    echo "::notice::Starting $version $width"
-    local out="$results/$version/$width"
+    local version="$1" width="$2" scale="$3" selector="$4" theme="$5"
+    echo "Starting $version $width"
+    local out="$results/$version/$theme/$width"
     mkdir -p "$out"
+    adb shell cmd uimode night "$theme"
     adb shell wm density 320
     adb shell wm size "$((2 * width))x1520"
     adb shell settings put system font_scale "$scale"
@@ -31,7 +32,6 @@ collect() {
     for file in $(adb shell run-as "$pkg" ls files/review | tr -d '\r'); do
         [[ "$file" =~ ^[a-z-]+\.(png|txt|csv)$ ]] || continue
         adb exec-out run-as "$pkg" cat "files/review/$file" >"$out/$file"
-        if [[ "$file" == *.txt ]]; then echo "::notice::$version $file $(cat "$out/$file")"; fi
     done
     if ! grep -q 'OK (' "$RUNNER_TEMP/study.txt"; then
         grep -Eo '(Journey|PhoneJourney)\.kt:[0-9]+' "$RUNNER_TEMP/study.txt" | while read -r loc; do echo "::error::$version $width $loc"; done
@@ -39,10 +39,12 @@ collect() {
     fi
     if test "$width" = 360; then
         grep -q 'ime=true' "$out/search.txt"
-        for f in card search confirmed-refresh-failed; do test -s "$out/$f.png"; done
-        for f in field duty; do echo "::notice::$version $(tail -1 "$out/$f.csv")"; done
+        for f in list profile card search confirmed-refresh-failed; do test -s "$out/$f.png"; done
+        echo "::notice::$version night=$theme $(cat "$out/search.txt") $(tail -1 "$out/field.csv") $(tail -1 "$out/duty.csv") $(cat "$out/field-frames.txt") $(cat "$out/duty-frames.txt")"
     else
-        test -s "$out/compact-list.png" && test -s "$out/compact-card.png"
+        test -s "$out/compact-list.png"
+        test -s "$out/compact-card.png"
+        echo "::notice::$version compact night=$theme $(cat "$out/compact-card.txt")"
     fi
 }
 for version in before after; do
@@ -52,6 +54,8 @@ for version in before after; do
     (cd "$tree"; ./gradlew assembleDebug assembleDebugAndroidTest)
     adb install -r -t "$tree/app/build/outputs/apk/debug/app-debug.apk"
     adb install -r -t "$tree/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
-    collect "$version" 360 1.0 ""
-    collect "$version" 320 2.0 "#fieldEngineer"
+    for theme in no yes; do
+        collect "$version" 360 1.0 "" "$theme"
+        collect "$version" 320 2.0 "#fieldEngineer" "$theme"
+    done
 done

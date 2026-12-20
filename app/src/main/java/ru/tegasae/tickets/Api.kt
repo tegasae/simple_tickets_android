@@ -11,8 +11,9 @@ import okio.BufferedSink
 
 internal class HttpFailure(val status: Int) : IOException()
 internal class SignInAgain : Exception()
-internal class Forbidden : Exception()
-internal class RightsUnavailable(val reason: String = "Права изменились. Проверьте доступ.") : Exception()
+internal class Forbidden(val verificationDenied: Boolean = false, val resourceDenied: Boolean = false) : Exception()
+internal class AccessChanged : Exception()
+internal class RightsUnavailable(val reason: String = "Не удалось подтвердить доступ. Проверьте связь и повторите проверку.") : Exception()
 
 internal class Tokens(val access: String, val refresh: String, val employee: Long)
 
@@ -132,6 +133,7 @@ internal class Session(private val api: Api, initial: Tokens) {
     }
     @Volatile private var flight: Flight? = null
     @Volatile private var verified = false
+    private var lastFailure: Exception? = null
     @Volatile var revision = 0L
         private set
 
@@ -147,7 +149,6 @@ internal class Session(private val api: Api, initial: Tokens) {
         if (last != null) api.logout(last)
     }
 
-    val task = ThreadLocal<kotlinx.coroutines.Job>()
     val stamp = ThreadLocal<Long>()
     @Volatile var epoch = 0L
         set(value) {
@@ -158,26 +159,54 @@ internal class Session(private val api: Api, initial: Tokens) {
     val checking get() = flight != null && !verified
 
     private fun checkActive() {
-        if (task.get()?.isActive == false) throw Obsolete()
         if (stamp.get()?.let { it != epoch } == true) throw Obsolete()
         if (retired) throw SignInAgain()
     }
 
     fun allowed(permission: String) = !retired && verified && permission in rights
 
-    private fun requireRight(right: String) {
-        checkActive()
-        flight?.await()
-        checkActive()
-        if (!verified) throw RightsUnavailable()
-        if (!allowed(right) || !allowed(VIEW)) throw Forbidden()
+    // Never wait on a socket or a Future while holding this monitor.
+    fun awaitAccess(right: String = VIEW) {
+        while (true) {
+            val pending = synchronized(this) {
+                checkActive()
+                flight ?: run {
+                    if (!verified) throw lastFailure ?: RightsUnavailable()
+                    if (right !in rights || VIEW !in rights) throw Forbidden()
+                    return
+                }
+            }
+            ActionTrace.current.get()?.note(ActionTrace.Check.WAIT)
+            pending.await()
+        }
     }
 
-    private fun permissions(pair: Tokens): Set<String> = decoded {
-        api.read(PERMISSIONS, pair, this).jsonObject.getValue("permissions").jsonArray.map {
-            checkData(it.jsonPrimitive.isString)
-            it.jsonPrimitive.content
-        }.toSet()
+    // Atomic check and publication. On Main a concurrent recheck defers, never blocks.
+    @Synchronized fun publish(generation: Long, version: Long, block: () -> Unit): Boolean {
+        if (epoch != generation || retired) throw Obsolete()
+        if (flight != null) return false
+        if (!verified) throw lastFailure ?: RightsUnavailable()
+        if (version != revision) throw AccessChanged()
+        if (VIEW !in rights) throw Forbidden()
+        block()
+        return true
+    }
+
+    private fun permissions(pair: Tokens): Set<String> {
+        val trace = ActionTrace.current.get()
+        return try {
+            val parsed = decoded {
+                api.read(PERMISSIONS, pair, this).jsonObject.getValue("permissions").jsonArray.map {
+                    checkData(it.jsonPrimitive.isString)
+                    it.jsonPrimitive.content
+                }.toSet()
+            }
+            trace?.note(if (VIEW in parsed) ActionTrace.Check.OK else ActionTrace.Check.DENIED)
+            parsed
+        } catch (e: InvalidData) {
+            trace?.note(ActionTrace.Check.FORMAT)
+            throw e
+        }
     }
 
     private fun renew(pair: Tokens): Tokens {
@@ -186,6 +215,7 @@ internal class Session(private val api: Api, initial: Tokens) {
             retire()
             throw SignInAgain()
         }
+        ActionTrace.current.get()?.note(ActionTrace.Check.ROTATED)
         current = replacement
         if (replacement.employee != employee) { retire(); throw SignInAgain() }
         checkActive()
@@ -203,6 +233,7 @@ internal class Session(private val api: Api, initial: Tokens) {
                 flight ?: mine.also { verified = false; flight = it }
             }
             if (running !== mine) {
+                ActionTrace.current.get()?.note(ActionTrace.Check.WAIT)
                 try { running.await() } catch (e: Exception) {
                     checkActive()
                     if (running.generation != epoch || e is Obsolete) continue
@@ -212,21 +243,31 @@ internal class Session(private val api: Api, initial: Tokens) {
                 if (running.generation != epoch || expired != null && expired === current) continue
                 return
             }
+            val trace = ActionTrace.current.get()
+            trace?.note(when {
+                expired != null -> ActionTrace.Check.UNAUTHORIZED
+                !allowRefresh -> ActionTrace.Check.FORBIDDEN
+                else -> ActionTrace.Check.PRIMARY
+            })
             rechecking?.invoke(mine.generation, true, null)
             try {
                 val pair = current ?: throw SignInAgain()
                 val answer = try {
                     if (expired === pair) permissions(renew(pair)) else permissions(pair)
                 } catch (e: HttpFailure) {
-                    if (e.status == 401 && allowRefresh && expired == null) permissions(renew(pair))
+                    if (e.status == 401 && allowRefresh && expired == null) {
+                        trace?.note(ActionTrace.Check.UNAUTHORIZED)
+                        permissions(renew(pair))
+                    }
                     else throw e
                 }
                 synchronized(this) {
                     checkActive()
                     if (rights != answer) revision++
                     rights = answer
-                    verified = true
                     if (VIEW !in answer) throw Forbidden()
+                    lastFailure = null
+                    verified = true
                     flight = null
                 }
                 rechecking?.invoke(mine.generation, false, null)
@@ -236,7 +277,9 @@ internal class Session(private val api: Api, initial: Tokens) {
                 val reason = when (e) {
                     is HttpFailure -> when (e.status) {
                         401 -> SignInAgain()
-                        403 -> Forbidden()
+                        403 -> Forbidden(verificationDenied = true).also {
+                            trace?.note(ActionTrace.Check.ACCESS_DENIED)
+                        }
                         else -> RightsUnavailable("Сервер прав вернул HTTP ${e.status}.")
                     }
                     is InvalidData -> RightsUnavailable("Неверный формат ответа о правах.")
@@ -246,6 +289,7 @@ internal class Session(private val api: Api, initial: Tokens) {
                 }
                 synchronized(this) {
                     if (reason is Forbidden) { rights = emptySet(); revision++ }
+                    lastFailure = reason
                     verified = false
                     flight = null
                 }
@@ -257,7 +301,7 @@ internal class Session(private val api: Api, initial: Tokens) {
     }
 
     fun write(path: String, payload: JsonObject, key: String?, expectedRevision: Long): JsonObject {
-        requireRight(VIEW)
+        awaitAccess(VIEW)
         val pair = synchronized(this) {
             checkActive()
             if (!verified || revision != expectedRevision) throw Changed()
@@ -279,14 +323,14 @@ internal class Session(private val api: Api, initial: Tokens) {
     fun read(path: String, right: String = VIEW): JsonElement {
         var rotated = false
         while (true) {
-            requireRight(right)
+            awaitAccess(right)
             val pair = current ?: throw SignInAgain()
             val result = try {
                 api.read(path, pair, this)
             } catch (e: HttpFailure) {
                 checkActive()
                 when (e.status) {
-                    403 -> { updateRights(false); throw Forbidden() }
+                    403 -> { updateRights(false); throw Forbidden(resourceDenied = true) }
                     401 -> {
                         if (rotated) throw SignInAgain()
                         rotated = true
@@ -296,7 +340,7 @@ internal class Session(private val api: Api, initial: Tokens) {
                     else -> throw e
                 }
             }
-            requireRight(right)
+            awaitAccess(right)
             return result
         }
     }

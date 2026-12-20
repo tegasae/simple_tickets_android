@@ -31,15 +31,15 @@ abstract class ScreenCases {
 
     @Test fun maintenanceRoundTrip() {
         enter("service")
-        waitFor("№26  ·  Обслуживание")
+        waitFor("№26")
         ui.onNodeWithTag("ticket-26").performClick()
         waitFor("Комментарий не добавлен")
-        ui.onNodeWithText("№26  ·  Обслуживание").assertExists()
+        ui.onNodeWithText("Обслуживание").assertExists()
         ui.onNodeWithText("Старое место выезда").assertDoesNotExist()
         ui.onNodeWithContentDescription("Обновить").performClick()
         waitFor("Комментарий не добавлен")
         ui.onNodeWithContentDescription("К списку").performClick()
-        waitFor("№26  ·  Обслуживание")
+        waitFor("№26")
         ui.onNodeWithContentDescription("Профиль").performClick()
         ui.onNodeWithText("Выйти").performScrollTo().performClick()
         waitFor("Войти")
@@ -50,9 +50,9 @@ abstract class ScreenCases {
         enter("offline")
         waitFor("Повторить")
         ui.onNodeWithText("Повторить").performClick()
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.activityRule.scenario.recreate()
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNodeWithContentDescription("Профиль").performClick()
         ui.onNodeWithText("Выйти").performScrollTo().performClick()
         waitFor("Войти")
@@ -63,19 +63,19 @@ abstract class ScreenCases {
 
     @Test fun foregroundRefreshDetectsReassignment() {
         enter("move")
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNodeWithTag("ticket-42").performClick()
         waitFor("Садовая, 8")
         ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         waitFor("№42 больше не назначена вам")
-        waitFor("№26  ·  Обслуживание")
+        waitFor("№26")
         ui.onNodeWithText("Садовая, 8").assertDoesNotExist()
     }
 
     @Test fun noContactPermission() {
         enter("limited")
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNodeWithTag("ticket-42").performClick()
         waitFor("Нет доступа к контакту")
         ui.onNodeWithText("Дежурный филиала", substring = true, useUnmergedTree = true).assertDoesNotExist()
@@ -83,13 +83,13 @@ abstract class ScreenCases {
 
     @Test fun reassignmentOnRefresh() {
         enter("move")
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNodeWithTag("ticket-42").performClick()
         waitFor("Садовая, 8")
         ui.onNodeWithText("Выезд в филиал, Лесная, 24. Вход со двора.").assertExists()
         ui.onNodeWithContentDescription("Обновить").performClick()
         waitFor("№42 больше не назначена вам")
-        waitFor("№26  ·  Обслуживание")
+        waitFor("№26")
         ui.onNodeWithTag("ticket-42").assertDoesNotExist()
         ui.onNodeWithText("Садовая, 8").assertDoesNotExist()
         ui.waitUntil(5000) {
@@ -101,7 +101,7 @@ abstract class ScreenCases {
     }
     @Test fun menuAndRetrospectiveReview() {
         enter("7")
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNodeWithTag("ticket-42").performClick()
         waitFor("Садовая, 8")
         ui.onNodeWithText("Назначить исполнителя").assertDoesNotExist()

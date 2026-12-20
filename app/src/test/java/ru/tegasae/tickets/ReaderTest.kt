@@ -113,7 +113,7 @@ class ReaderTest {
         assertTrue(page.signedIn && page.error.isEmpty() && page.rows.isEmpty())
         assertTrue(runAction { refresh() }.error.contains("повреждённые"))
         assertTrue(runAction { refresh() }.error.contains("связь"))
-        assertTrue(runAction { refresh() }.error.contains("права"))
+        assertTrue(runAction { refresh() }.error.contains("403"))
         assertTrue(runAction { refresh() }.rows.isNotEmpty())
         assertFalse(REFRESH in routes)
         // Empty and failed responses must never trigger a broader query.
@@ -450,7 +450,7 @@ class ReaderTest {
         assertTrue(denial.error, denial.error.contains("Не отправлено") && denial.error.contains("справочнику"))
         assertFalse(routes.any { it.endsWith("/department") || it.endsWith("/executor") })
         for ((response, marker) in listOf(Reply(200, "{") to "формат", Reply(503) to "503",
-            Reply(403) to "Нет права", Reply(401) to "Сеанс")) {
+            Reply(403) to "403", Reply(401) to "Сеанс")) {
             reply.set(response)
             val page = runAction { refresh() }
             assertTrue(page.error + page.message, marker in page.error + page.message && page.rows.isEmpty())
@@ -481,7 +481,7 @@ class ReaderTest {
         val trace = reader.summary()
         assertTrue(trace, trace.contains("Попыток записи 1 · подтверждено 1"))
         assertTrue(trace.contains("POST /admin/tickets/{id}/comments"))
-        val test = ActionTrace(1)
+        val test = ActionTrace(Board.MINE, false, ActionTrace.Event.REFRESH)
         test.add(marker, "/admin/clients/654321?$marker", 1000, 403, HttpFailure(403))
         test.add("GET", "/$marker", 1000, null, java.io.IOException(marker))
         for (s in listOf(marker, "654321", "/42", "Bearer", server.address, "Садовая", "Север"))
@@ -490,14 +490,117 @@ class ReaderTest {
         assertTrue(!reader.diagnostic && reader.summary().isEmpty())
     }
 
+    @Test fun cancelFormDuringSharedRevocation() {
+        val release = CountDownLatch(1)
+        start { q ->
+            when {
+                q.path == "/admin/departments/" -> Reply(403)
+                q.path == RIGHTS && routes.contains("/admin/departments/") -> {
+                    release.await(6, TimeUnit.SECONDS)
+                    Reply(200, """{"permissions":[]}""")
+                }
+                else -> sample.respond(q)
+            }
+        }
+        enter()
+        runBlocking {
+            withTimeout(10000) {
+                val job = launch(main) { runCatching { reader.choices(Catalog.TEAMS, 0) } }
+                reader.page.first { it.checking }
+                job.cancel()
+                release.countDown()
+                val page = reader.page.first { !it.checking }
+                assertTrue(page.error, page.error.contains("права") && page.rows.isEmpty())
+                job.join()
+            }
+        }
+    }
+
+    @Test fun primaryChecksAndSafeErrorSnapshot() {
+        val responses = ConcurrentLinkedQueue<Reply>()
+        start { q ->
+            if (q.path == RIGHTS && responses.isNotEmpty()) responses.remove() else sample.respond(q)
+        }
+        runBlocking(main) { reader.diagnostics(true) }
+        enter()
+        assertTrue(reader.summary().contains("Первичная проверка"))
+        for ((response, label) in listOf(
+            Reply(200, "{}") to "Неверная схема",
+            Reply(200, """{"permissions":true}""") to "Неверная схема",
+            Reply(200, "{") to "повреждённый JSON",
+            Reply(200, """{"permissions":[]}""") to "просмотр запрещён",
+            Reply(403) to "Проверка отклонена",
+            Reply(503) to "503"
+        )) {
+            responses.add(response)
+            val page = runAction { refresh() }
+            val saved = reader.lastError
+            assertTrue(page.rows.isEmpty() && page.error.isNotBlank())
+            for (part in listOf(BuildConfig.VERSION_NAME, label, "запросов 1", "Попыток записи 0", "Обновление"))
+                assertTrue(saved, part in saved)
+            assertTrue(runAction { resume() }.rows.isNotEmpty())
+            assertEquals(saved, reader.lastError)
+        }
+        responses.add(Reply(401))
+        assertTrue(runAction { refresh() }.rows.isNotEmpty())
+        assertTrue(reader.summary().contains("После обновления токена"))
+        assertTrue(reader.summary().contains("Ответ на 401"))
+        responses.addAll(listOf(Reply(401), Reply(401)))
+        assertFalse(runAction { refresh() }.signedIn)
+        assertFalse(reader.diagnostic)
+        assertTrue(reader.lastError.isBlank())
+    }
+
+    @Test fun manyAuthorsUseOneDirectoryAndRespectRevocation() {
+        var mode = 0
+        val path = "/admin/admins/"
+        start { q ->
+            val response = requireNotNull(sample.respond(q))
+            when {
+                q.path == "/admin/tickets/42" -> {
+                    val ticket = Json.parseToJsonElement(response.json).jsonObject
+                    val comments = JsonArray((7..12).map {
+                        buildJsonObject {
+                            put("id", it); put("actor_id", it)
+                            put("date_created", "2026-01-01T12:00:00Z"); put("comment", "Тест")
+                        }
+                    })
+                    Reply(200, JsonObject(ticket + ("comments" to comments)).toString())
+                }
+                q.path == path && mode == 1 -> Reply(503)
+                q.path == path -> Reply(200, (7..12).joinToString(",", "[", "]") {
+                    """{"employee_id":$it,"first_name":"Автор","last_name":"Тест","department_id":1,"enabled":${it != 12}}"""
+                })
+                q.path == RIGHTS && mode == 2 -> Reply(200, """{"permissions":["ticket.view"]}""")
+                else -> response
+            }
+        }
+        enter()
+        val page = runAction { open(42) }
+        assertEquals(6, page.staff.size)
+        assertFalse(page.staff.single { it.id == 12L }.enabled)
+        assertEquals(1, routes.count { it == path })
+        assertFalse(routes.any { it.matches(Regex("/admin/admins/[0-9]+")) })
+        mode = 1
+        val partial = runAction { refresh() }
+        assertTrue(partial.rows.size == 1 && partial.staff.isEmpty() && partial.readIssue.contains("Сотрудники"))
+        mode = 2
+        val denied = runAction { refresh() }
+        assertTrue(denied.staff.isEmpty() && ADMIN !in denied.actor)
+        assertEquals(2, routes.count { it == path })
+    }
+
     @Test fun sharedCatalogAndBoundedSearch() {
         val data = (1..10000).joinToString(",", "[", "]") {
             val name = when (it) {
                 9999, 10000 -> "Север Ёлка"
+                41 -> "Сервис 24"
+                42, 43 -> "Близнецы"
                 44 -> "Север"
                 else -> "Северный $it"
             }
-            """{"name":"$name","client_id":$it,"enabled":${it != 44}}"""
+            val address = when(it) { 9999 -> "Лесная, 5"; 10000 -> "Береговая, 7"; else -> "" }
+            """{"name":"$name","address":"$address","client_id":$it,"enabled":${it != 44}}"""
         }
         start { q -> if (q.path == "/admin/clients/") Reply(200, data) else sample.respond(q) }
         enter()
@@ -525,7 +628,13 @@ class ReaderTest {
         assertEquals(44L, suggestions(rows, "СЕВЕР").first().id)
         assertFalse(suggestions(active, "Север").any { it.id == 44L })
         assertEquals(8, suggestions(rows, "се").size)
-        assertEquals(9999L, suggestions(rows, "9999").first().id)
+        assertTrue(suggestions(rows, "9999").isEmpty())
+        assertEquals(41L, suggestions(rows, "сервис 24").single().id)
+        assertTrue(suggestions(rows, "Близнецы").single { it.id == 42L }.ambiguous)
+        assertEquals(listOf("Лесная, 5", "Береговая, 7"),
+            suggestions(rows, "Север Ёлка").filterNot { it.ambiguous }.map { it.hint })
+        val duplicates = List(9) { Choice(it.toLong(), "Филиал", hint = (it % 8).toString()) }
+        assertTrue(suggestions(duplicates, "Филиал").first().ambiguous)
         val output = java.io.File("build/a32").apply { mkdirs() }.resolve("search.csv")
         output.writeText("iteration,bodyBytes,heapDeltaBytes,searchUs\n")
         repeat(21) {

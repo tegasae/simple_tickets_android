@@ -105,10 +105,28 @@ internal object DeviceKeys : Keys {
     }
 }
 
+// Remove this preset by switching offered off. Saved profiles are never filtered out.
+internal object TestServer {
+    const val offered = true
+    const val name = "сервер для проверки работы"
+    private val preset = Profile("default-server", name, "http://87.251.79.69:8080/")
+    fun matches(p: Profile) = offered && p.address == preset.address
+    fun fresh(profiles: List<Profile>) = if (profiles.any { it.id == preset.id })
+        preset.copy(id = UUID.randomUUID().toString()) else preset
+
+    fun upgrade(saved: List<Profile>, seen: Boolean): List<Profile> {
+        if (!offered) return saved
+        if (saved.any(::matches)) return saved.map {
+            if (it.id == preset.id && matches(it) && it.name == "Основной сервер") it.copy(name = name) else it
+        }
+        // An edited address remains a separate personal profile. Never reuse its key.
+        return if (!seen || saved.any { it.id == preset.id }) saved + fresh(saved) else saved
+    }
+}
+
 internal class Profiles(context: Context, private val keys: Keys = DeviceKeys) {
     private val prefs = context.getSharedPreferences("profiles", Context.MODE_PRIVATE)
-    private val preset = Profile("default-server", "Основной сервер", "http://87.251.79.69:8080/")
-    private val defaults = listOf(preset, Profile("demo", "Учебный", "На этом телефоне"),
+    private val defaults = listOfNotNull(TestServer.fresh(emptyList()).takeIf { TestServer.offered }, Profile("demo", "Учебный", "На этом телефоне"),
         Profile("training", "Учебный 2", "На этом телефоне"))
     var all = prefs.getString("list", null)?.let { data ->
         Json.parseToJsonElement(data).jsonArray.map {
@@ -116,18 +134,25 @@ internal class Profiles(context: Context, private val keys: Keys = DeviceKeys) {
                 string("login"), string("secret"), flag("auto"), flag("blocked")) }
         }
     }?.let { saved ->
-        // Preserve the selected profile, settings and explicit removal across upgrades.
-        if (prefs.getBoolean("presetSeen", false) || saved.any { it.id == preset.id || it.address == preset.address })
-            saved else saved + preset
+        TestServer.upgrade(saved, prefs.getBoolean("presetSeen", false))
+            .let { upgraded ->
+                if (prefs.getBoolean("removedPreset", false) && saved.none(TestServer::matches)) saved else upgraded
+            }
     } ?: defaults
         private set
+    val canRestore get() = TestServer.offered && all.none(TestServer::matches)
+    fun restorePreset(): Profile {
+        check(canRestore)
+        return configure(TestServer.fresh(all))
+    }
     var selected = all.firstOrNull { it.id == prefs.getString("id", "") } ?: all.first()
         private set
 
     // Need the Boolean result of commit to fail closed on storage failure.
     @android.annotation.SuppressLint("UseKtx")
     private fun persist(list: List<Profile>, pick: Profile): Profile {
-        check(prefs.edit().putBoolean("presetSeen", true).putString("id", pick.id).putString("list", JsonArray(list.map { it.json() }).toString()).commit())
+        check(prefs.edit().putBoolean("presetSeen", true)
+            .putBoolean("removedPreset", list.none(TestServer::matches)).putString("id", pick.id).putString("list", JsonArray(list.map { it.json() }).toString()).commit())
         all = list
         selected = pick
         return pick

@@ -1,6 +1,7 @@
 package ru.tegasae.tickets
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import android.content.res.Configuration
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -17,7 +18,7 @@ class LocalScreenTest : ScreenCases() {
     @Config(sdk = [30, 31])
     @Test fun rootBack() {
         enter("service")
-        waitFor("№26  ·  Обслуживание")
+        waitFor("№26")
         ui.activityRule.scenario.onActivity {
             it.onBackPressedDispatcher.onBackPressed()
             org.junit.Assert.assertFalse(it.isFinishing)
@@ -36,25 +37,27 @@ class LocalScreenTest : ScreenCases() {
 
     @Test fun clientInputAndSelection() {
         enter("7")
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         val field = ui.onNodeWithTag("client-search")
         field.performClick()
-        val north = "Учебный центр «Север» · №1"
+        val north = "Садовая, 8"
         ui.onNodeWithText(north).assertDoesNotExist()
         field.performTextInput("Ю")
         field.performTextReplacement("   СеВ   ")
         waitFor(north)
-        ui.onNodeWithText("Учебный центр «Юг» · №2").assertDoesNotExist()
+        ui.onNodeWithText("Парковая, 2").assertDoesNotExist()
         field.performTextClearance()
         ui.onNodeWithText(north).assertDoesNotExist()
         field.performTextInput("1")
+        waitFor("Совпадений нет")
+        field.performTextReplacement("Север")
         waitFor(north)
         ui.onNodeWithText(north).performClick()
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNodeWithContentDescription("Снять фильтр").performClick()
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNodeWithContentDescription("Снять фильтр").assertDoesNotExist()
-        ui.onNodeWithText("＋ Принять заявку").performClick()
+        ui.onNodeWithContentDescription("Принять заявку").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         field.performTextInput("Север")
         ui.onNodeWithTag("submit").performScrollTo().performClick()
         waitFor("Выберите клиента")
@@ -63,7 +66,8 @@ class LocalScreenTest : ScreenCases() {
         ui.onNodeWithText(north).performScrollTo().assertIsDisplayed().performClick()
         ui.onNodeWithText("Тема").performTextInput("Старый текст")
         ui.onNodeWithText("Выбрать контакт").performScrollTo().performClick()
-        val person = "Дежурный филиала · №12"
+        ui.onNodeWithText("Контактное лицо").performTextInput("Дежур")
+        val person = "Дежурный филиала"
         waitFor(person)
         ui.onNodeWithText(person).performScrollTo().performClick()
         ui.onNodeWithContentDescription("Сменить клиента").performScrollTo().performClick()
@@ -80,7 +84,7 @@ class LocalScreenTest : ScreenCases() {
             assertEquals(Configuration.ORIENTATION_PORTRAIT, it.resources.configuration.orientation)
         }
         enter("service")
-        waitFor("№26  ·  Обслуживание")
+        waitFor("№26")
         ui.onNodeWithTag("ticket-26").performClick()
         waitFor("Комментарий не добавлен")
         RuntimeEnvironment.setQualifiers("w640dp-h360dp-land")
@@ -98,10 +102,10 @@ class LocalScreenTest : ScreenCases() {
         RuntimeEnvironment.setFontScale(2f)
         ui.activityRule.scenario.recreate()
         enter("7")
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNodeWithText("Списки").performClick()
         ui.onNodeWithText("Входящие").performScrollTo().performClick()
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("ticket-46"))
         ui.onNodeWithTag("ticket-46").performClick()
         waitFor("Назначить исполнителя")
@@ -114,20 +118,22 @@ class LocalScreenTest : ScreenCases() {
     @Config(qualifiers = "w400dp-h800dp-port-night")
     @Test fun initialAssignmentDarkTheme() {
         enter("7")
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNodeWithText("Входящие").performClick()
-        waitFor("№42  ·  Срочно")
+        waitFor("№42")
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("ticket-46"))
         ui.onNodeWithTag("ticket-46").performClick()
         waitFor("Назначить исполнителя")
         ui.onNodeWithText("Назначить исполнителя").performScrollTo().performClick()
         ui.onNodeWithText("Отдел · Не выбран").performScrollTo().performClick()
-        waitFor("Сервис · №1")
-        ui.onNodeWithText("Сервис · №1").performScrollTo().performClick()
+        ui.onNodeWithText("Название отдела").performTextInput("Сер")
+        waitFor("Сервис")
+        ui.onNodeWithText("Сервис").performScrollTo().performClick()
         ui.onNodeWithText("Выбрать исполнителя").performScrollTo().performClick()
-        waitFor("Анна Волкова · №8")
-        ui.onNodeWithText("Мария Шилова · №10").assertDoesNotExist()
-        ui.onNodeWithText("Анна Волкова · №8").performScrollTo().performClick()
+        ui.onNodeWithText("Имя сотрудника").performTextInput("а")
+        waitFor("Анна Волкова")
+        ui.onNodeWithText("Мария Шилова").assertDoesNotExist()
+        ui.onNodeWithText("Анна Волкова").performScrollTo().performClick()
         ui.onNodeWithTag("submit").performScrollTo().performClick()
         ui.onNodeWithText("Назначить").performClick()
         waitFor("Анна Волкова")

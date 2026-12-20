@@ -37,9 +37,19 @@ internal fun Session.choices(kind: Catalog, client: Long = 0, enabledOnly: Boole
         if (contacts && row.number("client_id") != client || enabledOnly && !row.flag("enabled")) null
         else Choice(row.number(kind.key), if (kind.key == "employee_id")
             (row.string("first_name") + " " + row.string("last_name")).trim() else row.string("name"),
-            if (kind == Catalog.STAFF) row.number("department_id") else 0, row.flag("enabled"))
+            if (kind == Catalog.STAFF) row.number("department_id") else 0, row.flag("enabled"),
+            when (kind) {
+                Catalog.CLIENTS -> row.optionalText("address")
+                Catalog.STAFF -> row.optionalText("job_title")
+                Catalog.CONTACTS -> listOf(row.optionalText("phone"), row.optionalText("email"))
+                    .filter(String::isNotEmpty).joinToString(" · ")
+                Catalog.TEAMS -> ""
+            })
     }.also { rows -> checkData(rows.all { it.id > 0 } && rows.distinctBy { it.id }.size == rows.size) }
 }
+
+private fun JsonObject.optionalText(key: String) =
+    (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
 
 private const val ROOT = "/admin/tickets/"
 internal fun Session.choice(kind: Catalog, id: Long): Choice = decoded {

@@ -32,17 +32,24 @@ internal fun Login(page: Page, reader: Reader) {
         }
     } else if (item != null) {
         Editor(item, reader, { edit = null }) {
+            reader.diagnostics(false)
             p = it; edit = null; servers = false
         }
     } else if (servers) {
         Sheet("Серверы", { servers = false }) {
             Button({ edit = Profile(name = "", address = "https://") }, action) { Text("Добавить сервер") }
+            if (book.canRestore) OutlinedButton({
+                reader.diagnostics(false)
+                p = book.restorePreset()
+                servers = false
+            }, action) { Text("Добавить «${TestServer.name}»") }
             book.all.forEach { server ->
                 Panel {
                     Text(server.name, style = type.titleMedium)
+                    if (TestServer.matches(server) && server.name != TestServer.name) Text(TestServer.name, color = colors.primary)
                     Text(server.address)
                     if (server.http) Notice(WARNING)
-                    TextButton({ p = book.choose(server.id); servers = false }, action) { Text("Выбрать") }
+                    TextButton({ reader.diagnostics(false); p = book.choose(server.id); servers = false }, action) { Text("Выбрать") }
                     if (!server.local) TextButton({ edit = server }, action) { Text("Изменить или удалить") }
                 }
             }
@@ -65,6 +72,7 @@ internal fun Login(page: Page, reader: Reader) {
         }
         val activity = androidx.activity.compose.LocalActivity.current
         Sheet("Простые заявки", { activity?.moveTaskToBack(true) }) {
+            Text("Версия " + BuildConfig.VERSION_NAME, style = type.bodySmall)
             Notice(page.message)
             Notice(page.error)
             Panel {
@@ -97,6 +105,11 @@ internal fun Login(page: Page, reader: Reader) {
                 if (it) { keep = true; store = true }
             }
             if (p.login.isNotEmpty()) TextButton({ confirm = true }, action) { Text("Забыть данные для входа") }
+            var diagnostic by remember { mutableStateOf(reader.diagnostic) }
+            Toggle("Диагностика последнего действия", diagnostic) {
+                reader.diagnostics(it)
+                diagnostic = it
+            }
             CheckButton(p, reader)
         }
         if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Забыть данные для входа?") },

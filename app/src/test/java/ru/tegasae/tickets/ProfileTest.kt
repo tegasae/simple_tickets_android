@@ -39,10 +39,51 @@ class ProfileTest {
         book.delete(preset)
         assertFalse(restart().all.any { it.id == preset.id })
         val context: android.content.Context = RuntimeEnvironment.getApplication()
-        context.getSharedPreferences("profiles", 0).edit().remove("presetSeen").apply()
+        context.getSharedPreferences("profiles", 0).edit().remove("presetSeen").remove("removedPreset").apply()
         val upgraded = restart()
         assertTrue(upgraded.selected.local)
         assertEquals(1, upgraded.all.count { it.id == preset.id })
+    }
+
+    @Test fun upgradePreservesSelectionCredentialsAndExplicitDeletion() {
+        val book = restart()
+        val original = book.selected
+        assertEquals("сервер для проверки работы", original.name)
+        val secret = UUID.randomUUID().toString()
+        book.configure(original.copy(name = "Основной сервер"))
+        val legacy = book.remember("7", secret, true, true, true)
+        val updated = restart()
+        assertEquals(legacy.copy(name = TestServer.name), updated.selected)
+        assertEquals(secret, updated.password(updated.selected))
+        val reader = Reader()
+        reader.attach(updated)
+        assertFalse(reader.page.value.loading || reader.page.value.signedIn)
+        val own = updated.configure(updated.selected.copy(name = "Мой офис"))
+        assertEquals(own, restart().selected)
+        val moved = updated.configure(own.copy(address = "https://example.invalid/"))
+        val ctx: android.content.Context = RuntimeEnvironment.getApplication()
+        ctx.getSharedPreferences("profiles", 0).edit().remove("removedPreset").apply()
+        val migrated = restart()
+        assertEquals(moved, migrated.selected)
+        val fresh = migrated.all.single(TestServer::matches)
+        assertNotEquals(moved.id, fresh.id)
+        assertTrue(fresh.secret.isEmpty() && fresh.login.isEmpty())
+        migrated.delete(fresh)
+        assertTrue(restart().canRestore)
+        val again = restart().restorePreset()
+        assertEquals(again, restart().selected)
+        assertTrue(again.secret.isBlank())
+    }
+
+    @Test fun personalProfileWithSameAddressHasOneVisibleAlias() {
+        val book = restart()
+        val preset = book.selected
+        book.delete(preset)
+        val own = book.configure(Profile(name = "Клиенты", address = preset.address))
+        val updated = restart()
+        assertEquals(own, updated.selected)
+        assertEquals(own, updated.all.single(TestServer::matches))
+        assertFalse(updated.canRestore)
     }
 
     @Test fun timedHealthIsAnonymous() {

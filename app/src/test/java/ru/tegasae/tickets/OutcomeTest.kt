@@ -60,7 +60,7 @@ class OutcomeTest {
             val draft = Draft(action, old, p.actor, p, false).also { it.note = "Технический текст" }
             val cmd = Command(action, old, draft.note, title = "Проверить", client = 1)
             armed.set(true)
-            val result = step(reader) { this.draft = draft; send(cmd); send(cmd) }
+            val result = step(reader) { diagnostics(true); this.draft = draft; send(cmd); send(cmd) }
             val stored = if (fault in listOf(Fault.BEFORE, Fault.DROPPED)) 0 else 1
             assertEquals(stored, applied.get())
             assertEquals(if (fault == Fault.BEFORE) 0 else 1, sent.get())
@@ -77,7 +77,11 @@ class OutcomeTest {
                 }
                 else -> assertTrue(result.message, result.message.contains("неизвестен"))
             }
+            val saved = reader.lastError
+            val confirmed = if (fault in listOf(Fault.AFTER, Fault.CARD_READ)) 1 else 0
+            assertTrue(saved, "Попыток записи ${sent.get()} · подтверждено $confirmed" in saved)
             val checked = step(reader) { hide(); refresh() }
+            assertEquals(saved, reader.lastError)
             assertTrue(checked.error, checked.error.isEmpty())
             if (fault == Fault.APPLIED || fault == Fault.DROPPED) {
                 assertEquals(Outcome.UNKNOWN, checked.outcome)
@@ -120,8 +124,9 @@ class OutcomeTest {
                 step(reader) { login("7", UUID.randomUUID().toString()) }
                 step(reader) { switch(Board.INBOX) }
                 val item = step(reader) { open(46) }.rows.single()
-                val result = step(reader) { send(Command(Action.GIVE, item, team = 1, executor = 8)) }
+                val result = step(reader) { diagnostics(true); send(Command(Action.GIVE, item, team = 1, executor = 8)) }
                 assertTrue(result.message.contains("Отдел сохранён"))
+                assertTrue(reader.lastError, "Попыток записи 2 · подтверждено 1" in reader.lastError)
                 assertTrue(result.message, result.message.contains(if (response == 0) "неизвестен" else "отклонено"))
                 step(reader) { refresh() }
                 assertEquals(1, teams.get())
