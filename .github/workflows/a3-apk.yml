@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Получить исходный коммит A3
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b # v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: 36d1d291df1d6ac2b7509c6f8d4d89db24b16215
           persist-credentials: false
