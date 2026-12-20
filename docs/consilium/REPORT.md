@@ -556,3 +556,83 @@ Android Emulator 35.4.9, Android 11 x86_64, 540 × 960, запущен без KV
 Контроль выполнен через `git status --porcelain=v2 --branch --untracked-files=all --ignored=matching`, `git diff`, `git diff --cached`, `git ls-remote` и сравнение метаданных дерева бэкенда. В Android перед публикацией в индексе только изменения A3, вне него нет правок и новых неигнорируемых файлов. Локальные результаты — `.gradle/`, `.kotlin/` и `app/build/`. Для публикации разрешена только `feature/android-read-only`. SHA коммита передаётся после сверки с GitHub.
 
 **Рекомендация консилиума** — передать проверочную сборку и код на независимое ревью помощнику владельца. До проверки на устройстве и сверки текущего API не считать сборку готовой к пилоту. На этом A3 остановлена до решения владельца.
+
+## A3.1
+
+**Передача на независимую проверку.** [Задание](TASK.md) · [решения](DECISIONS.md#a31) · [проверка на телефоне](../../README.md#установка-и-проверка-на-телефоне) · [запуски Actions](https://github.com/tegasae/simple_tickets_android/actions/workflows/android-a3-1.yml). Для однозначной привязки сборки открывайте запуск с SHA коммита, добавившего этот раздел. Контрольная сумма скачиваемого файла и срок публикации определяются в этом запуске. Старый A3 не используется.
+
+### Исходная точка и границы
+
+- `/workspace/simple_tickets_android`, origin `tegasae/simple_tickets_android`. На входе `ci/a3-apk`, `3c0d544b388bf8b2c66f5e3787bb8cd3bc2d7d9e`, без изменений, кроме игнорируемых каталогов сборки. Рабочая `feature/android-read-only` актуализирована вперёд до [1e153ffc12b3f8ae94e6a8e77beb3949b5028c67](https://github.com/tegasae/simple_tickets_android/commit/1e153ffc12b3f8ae94e6a8e77beb3949b5028c67), с предком `36d1d291df1d6ac2b7509c6f8d4d89db24b16215`. До публикации удалённая вершина совпадала с заданием. Android main `e1a76ea38a5f0075679c6cb040090596b3ab48a4`. Не менялись инструкции, материалы помощника, main и ci/a3-apk.
+- `/workspace/simple_tickets`, origin `tegasae/simple_tickets`, локальная `work` на `07c9638a81fc9d6fe6ed25b14037245d6a265a0b`. Анализировали **main** [f8d75a292cbe386ce54a15d866b7842cfeb2081d](https://github.com/tegasae/simple_tickets/tree/f8d75a292cbe386ce54a15d866b7842cfeb2081d) по объектам Git с отключёнными необязательными блокировками и ленивой загрузкой. Удалённый SHA и origin/main совпали. Ни сервер, ни его тесты не запускались. Никаких запросов на рабочий сервер или стенды. Сверки до и после разработки — status porcelain v2 с игнорируемыми и неотслеживаемыми путями, diff рабочего дерева и индекса без изменений. SHA-256 обхода метаданных дерева, включая .git (пути, типы, размеры, времена изменения, цели ссылок) одинаковый `d0221eff11ea7461e1abb67f690185501464faa66650b2f0b4f984161a1399f1`. Это дополнительный контроль метаданных, а не хеш содержимого всех файлов.
+- Прочитаны инструкции обоих проектов, шесть актуальных документов, требования и HTML с SHA-256 `595a80b31b8afb7146b2fd7675655e7974d9b4958e22d4ae59a910f6a1be682e`. В локальном Chromium без внешних данных проверены №42, отмена замены, первое назначение №46, звонок и передача, сдача и подтверждение, добавление сервера с путём, повторный запуск с автовходом и после выхода. HTML в APK не входит.
+
+### Работа консилиума
+
+Раунд 1 — шесть независимых заключений на общей версии. Раунды 2 и 3 — обмен выводами и сверка оспариваемых условий, включая проверку QA. В раунде 4 сравнивались польза для инженера, контракт, риск, сложность и воспроизводимость. В раунде 5 каждый специалист повторно проверил изменения статически. Изменения вносил ведущий. Раунд 6 — эта передача владельцу, согласование ожидается.
+
+| Специалист | Вывод и итог повторного ревью |
+| --- | --- |
+| Android | Выборки и позиция по отдельным спискам. Устаревшие обращения отсекаются до обновления токена и прав, видимость проверяется после ожидания слота. Ввод хранится в памяти при повороте и звонке с проверкой карточки после возврата. |
+| FastAPI | Отдел и назначение — две записи. Перед вторым шагом проверяется и ответ первого. Проверяем автора, новые события, режим, данные ретроспективы. Успех execute требует executed. |
+| Веб-клиент v3 | Выбор контакта по /users/client/{id}, контроль связи с клиентом. Технические сведения отделены от событий, текст статуса может уйти клиенту. При создании в двойнике исправлено размещение комментария. |
+| Удобство | №42 и №46 различены, нет пустого ⋮. На узком экране отдельный выбор списка и вкладки, дата отдельно от срочности. При замене клиента требуется согласие на очистку текста. |
+| Безопасность | Проверка видимости при прямом открытии, сброс фильтров при отзыве права, проверка ответа health. При ошибке записи блокировки автовхода предусмотрено удаление ключа и предупреждение. |
+| QA | Воспроизведены R1–R3, проверены раздельные конечные статусы, накопление времени без паузы, отсутствие автоматического исполнения, ошибочный ответ и ограничение истории. |
+
+**Сравнение.** Одна полная выгрузка облегчила бы счётчики, но увеличила объём чужих данных. Выбрана загрузка выбранного списка, счётчик по фактическому результату, справочники видимых организаций максимум по четыре. Показ всего отдела на проверке был бы шире подтверждённого отношения. Введено явное учебное подчинение, вне двойника доступны только свои на проверке. Приоритет у сверки после обрыва. Предложение сохранять намерение и повторять POST с тем же ключом оставлено до решения о черновиках. После отправки текст не восстанавливается автоматически. Две раздельные записи и повторное чтение не устраняют гонку на сервере.
+
+### Контракт и проверяемая граница
+
+Все символы ниже относятся к указанному SHA сервера. Пути команд даны относительно `/admin/tickets/`. Основные источники — [обработчики](https://github.com/tegasae/simple_tickets/blob/f8d75a292cbe386ce54a15d866b7842cfeb2081d/src/web/routers/admin/tickets.py), [модели](https://github.com/tegasae/simple_tickets/blob/f8d75a292cbe386ce54a15d866b7842cfeb2081d/src/web/models/tickets.py), [права](https://github.com/tegasae/simple_tickets/blob/f8d75a292cbe386ce54a15d866b7842cfeb2081d/src/domain/rbac/permissions.py), [сервис](https://github.com/tegasae/simple_tickets/blob/f8d75a292cbe386ce54a15d866b7842cfeb2081d/src/application/services/ticket_service.py), [переходы](https://github.com/tegasae/simple_tickets/blob/f8d75a292cbe386ce54a15d866b7842cfeb2081d/src/domain/statuses/rules/ticket_status_transition.py), [Ticket](https://github.com/tegasae/simple_tickets/blob/f8d75a292cbe386ce54a15d866b7842cfeb2081d/src/domain/ticket.py). Статический анализ и локальные проверки не подтверждают работу конкретной установки.
+
+| Операция и символ обработчика | Метод, путь, вход | Права и переход |
+| --- | --- | --- |
+| Свои, get_tickets_by_current_executor | GET by-executor/{id} | ticket.view, дополнительно проверяем текущего сотрудника и состояние |
+| Входящие, get_open_tickets | GET open | ticket.view, активная с accepted.actor_id данного сотрудника |
+| История, get_tickets_by_department и get_client_ticket_page | GET by-department/{id} либо by-client/{id}/page с limit и after_ticket_id до конца | ticket.view и установленный свой отдел. Повторная проверка отдела, клиента, executed или confirmed_by_user |
+| Карточка, get_ticket | GET {id} | ticket.view и повторная проверка основания просмотра. Для новой по номеру разрешено открытие до приёма |
+| Звонок, create_ticket | POST корня, client_id, contact_user_id, text_of_ticket, description, department_id, urgency, planned_at, comment, при разрешении remote_work_recommended | ticket.created или ticket.operation, рекомендация требует ticket.set_remote_recommendation. Новая либо сразу accepted при ticket.accepted, без исполнителя |
+| Принять, accept_ticket | PATCH {id}/accept, comment | ticket.accepted, из трёх вариантов новой в accepted |
+| Технический текст, add_comment | POST {id}/comments, comment | ticket.operation, открытая, статус прежний |
+| Отдел, change_department | PATCH {id}/department, department_id | ticket.operation и доступный отдел, без назначения |
+| Назначение, assign_ticket | PATCH {id}/executor, executor_id, comment | Коллега — ticket.assign_executor, включённый сотрудник выбранного отдела. Из accepted/deferred или допустимой замены в assigned. Нельзя передать свою at_work этим переходом. Себе только разрешённое удалённое назначение из accepted при рекомендации |
+| Старт, start_work и start_remote_work | PATCH {id}/start-work с work_is_remote либо start-remote-work, comment | Своё assigned → at_work. ticket.at_work либо рекомендованная удалённая работа с ticket.at_work_remote |
+| Пауза и продолжение, pause_work и resume_work | PATCH {id}/pause-work или resume-work, comment, при продолжении work_is_remote | Свои at_work ↔ paused. Общие права работы или допустимый удалённый режим |
+| Сдача, finish_work | PATCH {id}/finish-work, comment | Права текущей работы, at_work → ready_for_review |
+| Ретроспектива, complete_work_retroactively | PATCH {id}/complete-work-retroactively, work_is_remote, comment и duration в секундах либо actual_started_at и actual_finished_at в UTC | ticket.at_work_retrospective, своя assigned → at_work → ready_for_review. В Ticket.register_work текст лежит на at_work |
+| Подтверждение, execute_ticket | PATCH {id}/execute, comment | ticket.executed либо ticket.executed.own для своей или ticket.executed.department для отдела. Отдельное ready_for_review → executed |
+
+Ответы чтения — массив TicketResponse, страница items/next_after_ticket_id или одна карточка. Команды возвращают TicketResponse с 200, кроме создания с 201. Изменения выполняются только при доступе к просмотру. Справочники — `/admin/admins/permissions`, `/admin/admins/{id}`, `/admin/admins/`, `/admin/departments/`, `/admin/clients/` и `/admin/users/client/{id}`, данные организации и контакта по идентификаторам с проверкой client_id. Права admin.view, department.view, client.view, user.view проверяются раздельно. Отсутствие доступа к списку сотрудников ограничивает выбор исполнителя.
+
+Для **каждой** записи нет автоматической повторной отправки. Серверный `src/web/idempotency.py:create_response` вызывается только для создания и комментария, клиент отправляет отдельный UUID Idempotency-Key на каждую такую команду. PATCH без ключа. Неопределённый результат, включая обрыв или несовпадение ответа, требует сверки с карточкой, списком или веб-версией до новой попытки. При 401 на команде требуется вход, при отказе или конфликте — обновление. На GET допустим единственный повтор после сериализованной ротации и проверки прав. Перед назначением после сохранения отдела сравниваем карточку повторно. Атомарной защиты от сторонней записи между последним GET и PATCH нет.
+
+### Матрица A3.1
+
+Локально успешно выполнены `./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest`. Lint без замечаний. 54 теста, 0 ошибок, падений или пропусков. Прежние 28 сценариев сохранены с адаптацией ожидаемых списков, подписей и навигации. Всего ContractTest 9, ReaderTest 18, OperationTest 8, ProfileTest 3, TransportTest 4, LocalScreenTest 12 (включая общие ScreenCases). Результаты ниже относятся к JVM и Robolectric.
+
+| Решение | Реализация и тест | Результат и граница |
+| --- | --- | --- |
+| U1 | Board, Workspace, Queue. fiveBoardsAndHistoryCursor, viewportBoundedAndFilteredBeyondScreen | Пройдено. Счётчик текущего списка, фильтры и позиция по спискам |
+| U2 | Actor.sees, несколько работ. liveWorkAndSeparateConfirmation, fiveBoardsAndHistoryCursor | Пройдено. №8 в проверке учебного №7, сотрудник №9 того же отдела исключён. Источника подчинения для настроенного сервера нет |
+| U3 | История приёма. createThenAssignAndComment, liveWorkAndSeparateConfirmation | Пройдено. Назначение коллеге сохраняет во входящих до закрытия |
+| U4 | history, запрет команд. fiveBoardsAndHistoryCursor, directAccessAndDirectoryRevocation | Пройдено. Две финальные ветки, чужой отдел, пустой отдел, последующие страницы, отсутствие комментария |
+| U5 | CommandForm. manualAcceptanceAndLimitedRights, createThenAssignAndComment | Пройдено. Автоприём без повторного PATCH, отдельное принятие №47, создание без принятия |
+| U6 | Detail, Entry. maintenanceRoundTrip, noContactPermission, compactBoardAndTabs, doubleClickAndLostResponse | Пройдено. Вкладки и поля, данные выезда, пустое назначение, контакт, один POST при двойном нажатии |
+| U7 | actions, canPick, submit. initialAssignmentDarkTheme, menuAndRetrospectiveReview, assignmentLimitsAndPartial, revokeAfterFormOpened | Пройдено. №46 и №42, отмена смены, отдел, отзыв прав, частичный успех |
+| U8 | validTime, matches и отдельный CONFIRM. actualTimeOrDuration, liveWorkAndSeparateConfirmation, noRetryOnMutationFailure | Пройдено. Измеренные 90 + 45 с без паузы, интервал и длительность, запрет будущего времени, режимы, три области подтверждения. До ручной команды запросов execute нет |
+| U9 | Profile, Api. Все TransportTest, changeSelectDeleteForgetAndResetTrust | Пройдено на 127.0.0.1. HTTP и TLS, префикс и порт, собственный сертификат, CA, чужой корень, неверное имя, срок, анонимный health, изоляция. Импорт через файловый диалог вручную не проверен |
+| U10 | Profiles и Reader. encryptedManualAutoLogoutAndKeyLoss, sameEmployeeTwoServersLate401AndHttpConsent | Пройдено. Пересоздание хранилища, реальное шифрование с подменой источника ключей на JVM. Android Keystore отдельно проверяет DeviceStorageTest |
+| R1 | Session. obsolete401, obsolete403, singleRotationAndLate401, exitDuringRotationRevokesOnlyLatePair | Исходно два падения. Теперь поздние ошибки не вызывают повторных запросов. Сохранены проверки передачи и смены сотрудника |
+| R2 | visible. rowsBeforeNames, viewportBoundedAndFilteredBeyondScreen | Исходно тайм-аут. Теперь строки доступны до ответа, проверены 32 организации, повторы, сбой одной и фильтр за экраном |
+| R3 | BackHandler, hide, restore. rootBack API 30/31, foregroundRefreshDetectsReassignment, reassignmentOnRefresh, largeTextAndLandscape | Исходно Activity завершалась на API 30. Теперь оба теста проходят, проверены возврат фокуса, 320 dp/200%, 360 dp/180%, поворот, дневная и ночная конфигурации. Это проверки семантики Compose, без визуальной оценки TalkBack и аппаратной клавиатуры |
+
+### Проверочная сборка и ограничения
+
+Локальный debug APK «Простые заявки», `ru.tegasae.tickets.sandbox`, версия `0.1.1-a3.1` (2), minSdk 30, targetSdk 35. aapt подтвердил метаданные, apksigner verify — одну подпись v2. Размер локального файла 26 793 708 байт, SHA-256 `2918519f36caa78d8c179e556870261fd6db4efb964eb64962947c597d9235b6`. Этот файл не публикуется. Для скачивания Actions заново собирает github.sha с contents: read, проверяет HEAD, имя и подпись и сохраняет отдельный APK без архива. Ключ машины и сумма отличаются. **Сверяйте скачанный файл с суммой из Actions и итогового сообщения.**
+
+Локально нет аппаратного ускорения /dev/kvm и доступного загрузившегося устройства. Сборка тестового APK сама по себе не доказывает установку. В workflow после сохранения файла предусмотрен запуск connectedDebugAndroidTest на эмуляторе API 30. Его фактический результат сообщается с SHA запуска после публикации. На телефоне остаются проверка установки после A3, физическая клавиатура и IME, TalkBack, смена ориентации при звонке, системный импорт сертификата и реальное завершение процесса с автовходом и после выхода. См. [инструкцию](../../README.md). Для повтора из точного коммита — команды сборки в README.
+
+Изменения — README.md, три отчётных документа, .github/workflows/android-a3-1.yml, app/build.gradle.kts, debug/AndroidManifest.xml, Loopback и SyntheticApi, Api, Ticket, Reader, Operations, Profile, MainActivity, Forms, Login, девять векторных значков (back, check, history, inbox, list, more, refresh, search, work), ScreenCases, DeviceStorageTest, ContractTest, ReaderTest, LocalScreenTest, OperationTest, ProfileTest и TransportTest. APK, ключей, настроек машины и сертификатов пользователей в изменениях нет.
+
+**Рекомендация** — проверить сценарии на личном телефоне и передать код помощнику для ревью. Перед любым пилотом требуются отдельное разрешение и решение [оставшихся вопросов](QUESTIONS.md#после-a31), в том числе по конкуренции, отделу и подчинению. Слияние и переход к следующему этапу не выполняются.

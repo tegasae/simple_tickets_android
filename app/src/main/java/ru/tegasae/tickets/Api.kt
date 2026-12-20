@@ -44,14 +44,19 @@ internal class Api(private val base: HttpUrl, builder: OkHttpClient.Builder) {
         .followRedirects(false).followSslRedirects(false)
         .callTimeout(12, TimeUnit.SECONDS).build()
 
-    init { require(base.isHttps && base.host == "127.0.0.1") }
+    init { require(base.encodedPath.endsWith('/')) }
 
-    private fun exchange(path: String, body: RequestBody? = null, auth: Tokens? = null): JsonElement {
-        val request = Request.Builder().url(requireNotNull(base.resolve(path)))
-        if (body != null) request.post(SingleUse(body))
+    private fun exchange(path: String, body: RequestBody? = null, auth: Tokens? = null,
+                         method: String = "POST", key: String? = null, expected: Int = 200): JsonElement {
+        val url = requireNotNull(base.resolve(path.removePrefix("/")))
+        require(url.scheme == base.scheme && url.host == base.host && url.port == base.port &&
+            url.encodedPath.startsWith(base.encodedPath))
+        val request = Request.Builder().url(url)
+        if (body != null) request.method(method, SingleUse(body))
+        if (key != null) request.header("Idempotency-Key", key)
         if (auth != null) request.header("Authorization", "Bearer " + auth.access)
         return client.newCall(request.build()).execute().use { response ->
-            if (response.code != 200) throw HttpFailure(response.code)
+            if (response.code != expected) throw HttpFailure(response.code)
             val raw = response.body?.string() ?: throw InvalidData()
             decoded { Json.parseToJsonElement(raw) }
         }
@@ -70,6 +75,11 @@ internal class Api(private val base: HttpUrl, builder: OkHttpClient.Builder) {
     fun logout(pair: Tokens) {
         decoded { exchange("/auth/admin/logout", tokenBody(pair)).jsonObject.string("message") }
     }
+
+    fun check() { decoded { checkData(exchange("/health").jsonObject.string("status") == "ok") } }
+    fun write(path: String, pair: Tokens, payload: JsonObject, key: String?) =
+        exchange(path, payload.toString().toRequestBody("application/json".toMediaType()), pair,
+            if (key == null) "PATCH" else "POST", key, if (path == "/admin/tickets/") 201 else 200)
 
     fun read(path: String, pair: Tokens) = exchange(path, auth = pair)
 }
@@ -93,7 +103,14 @@ internal class Session(private val api: Api, initial: Tokens) {
         if (last != null) api.logout(last)
     }
 
+    val task = ThreadLocal<kotlinx.coroutines.Job>()
+    val stamp = ThreadLocal<Long>()
+    @Volatile var epoch = 0L
+    val grants get() = if (retired) emptySet() else rights
+
     private fun checkActive() {
+        if (task.get()?.isActive == false) throw Obsolete()
+        if (stamp.get()?.let { it != epoch } == true) throw Obsolete()
         if (retired) throw SignInAgain()
     }
 
@@ -120,7 +137,6 @@ internal class Session(private val api: Api, initial: Tokens) {
             val replacement = api.refresh(pair)
             current = replacement
             if (replacement.employee != employee) throw SignInAgain()
-            checkActive()
         } catch (_: Exception) {
             retire()
             throw SignInAgain()
@@ -134,7 +150,9 @@ internal class Session(private val api: Api, initial: Tokens) {
         val pair = current ?: throw SignInAgain()
         rights = emptySet()
         try {
-            rights = permissions(pair)
+            val answer = permissions(pair)
+            checkActive()
+            rights = answer
         } catch (e: HttpFailure) {
             when {
                 e.status == 401 && allowRefresh -> rotate(pair)
@@ -150,7 +168,21 @@ internal class Session(private val api: Api, initial: Tokens) {
         requireRight(VIEW)
     }
 
-    private fun read(path: String, right: String): JsonElement {
+    fun write(path: String, payload: JsonObject, key: String?): JsonObject {
+        val pair = synchronized(this) { requireRight(VIEW); current ?: throw SignInAgain() }
+        return try {
+            api.write(path, pair, payload, key).jsonObject
+        } catch (e: HttpFailure) {
+            when (e.status) {
+                401 -> throw SignInAgain()
+                403 -> throw Forbidden()
+                in 400..499 -> if (e.status == 408) throw Uncertain() else throw e
+                else -> throw Uncertain()
+            }
+        } catch (_: Exception) { throw Uncertain() }
+    }
+
+    fun read(path: String, right: String = VIEW): JsonElement {
         val original = synchronized(this) { current ?: throw SignInAgain() }
         requireRight(right)
         val result = try {
@@ -182,7 +214,7 @@ internal class Session(private val api: Api, initial: Tokens) {
 
     fun mine(): Queue = decoded {
         val rows = read("/admin/tickets/by-executor/$employee", VIEW).jsonArray.map {
-            it.jsonObject.ticket(employee)
+            if (it.jsonObject.number("current_executor_id") != employee) null else it.jsonObject.parseTicket()
         }
         val own = rows.filterNotNull()
         checkData(own.distinctBy { it.id }.size == own.size)
@@ -190,9 +222,8 @@ internal class Session(private val api: Api, initial: Tokens) {
         Queue(own.sortedWith(queueOrder), own.size != rows.size)
     }
 
-    fun detail(id: Long) = decoded {
-        read("/admin/tickets/$id", VIEW).jsonObject.ticket(employee, id)
-    }
+    fun ticket(id: Long) = decoded { read("/admin/tickets/$id").jsonObject.parseTicket(id) }
+    fun detail(id: Long) = ticket(id).takeIf { it.owner == employee }
 
     fun organization(client: Long): Organization = decoded {
         val row = read("/admin/clients/$client", CLIENT).jsonObject

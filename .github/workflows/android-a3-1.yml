@@ -1,0 +1,63 @@
+name: Простые заявки · APK и проверка A3.1
+
+on:
+  push:
+    branches: [feature/android-read-only]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Собрать проверочную версию этого коммита
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+      - name: Проверить подписанный APK
+        run: |
+          file=Prostye-zayavki-A3.1.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "$file"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose "$file"
+          "$tools/aapt" dump badging "$file" > "$RUNNER_TEMP/badging.txt"
+          grep -F "application-label:'Простые заявки'" "$RUNNER_TEMP/badging.txt"
+          {
+            echo "$GITHUB_SHA"
+            grep '^package:' "$RUNNER_TEMP/badging.txt"
+            stat -c '%s bytes' "$file"
+            sha256sum "$file"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Сохранить APK без упаковки
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Prostye-zayavki-A3.1.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Установить и проверить приложение на Android 11
+        timeout-minutes: 12
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          image='system-images;android-30;default;x86_64'
+          sdkmanager "$image" 'emulator'
+          echo no | avdmanager create avd -n test30 -k "$image" -d pixel_4
+          emulator -avd test30 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.txt" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 240 adb wait-for-device
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$setting" 0
+          done
+          ./gradlew --no-daemon connectedDebugAndroidTest

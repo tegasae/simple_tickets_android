@@ -15,7 +15,7 @@ import org.junit.Assert.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReaderTest {
     private val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-    private val sample = SyntheticApi()
+    private val sample = SyntheticApi(java.time.Instant.now().let { now -> { now } })
     private val routes = CopyOnWriteArrayList<String>()
     private lateinit var server: Loopback
     private lateinit var reader: Reader
@@ -118,7 +118,7 @@ class ReaderTest {
         assertFalse(REFRESH in routes)
         // Empty and failed responses must never trigger a broader query.
         assertEquals(5, routes.count { it == MINE })
-        assertEquals(setOf(LOGIN, RIGHTS, MINE, CLIENT_PATH, "/admin/clients/2"), routes.toSet())
+        assertEquals(setOf(LOGIN, RIGHTS, MINE, "/admin/admins/7"), routes.toSet())
     }
 
     @Test fun forbiddenDirectoryChecksRightsAndFailsClosedOnBrokenVerification() {
@@ -158,7 +158,27 @@ class ReaderTest {
     @Test fun lateOldContactAfterReplacement() = staleContact(false)
     @Test fun lateOldContactAfterRevocation() = staleContact(true)
 
-    private fun staleContact(revoke: Boolean) {
+    @Test fun obsolete401() = staleContact(false, 401)
+    @Test fun obsolete403() = staleContact(false, 403)
+
+    @Test fun rowsBeforeNames() {
+        val gate = CountDownLatch(1)
+        start { q ->
+            if (q.path == CLIENT_PATH) gate.await(8, TimeUnit.SECONDS)
+            sample.respond(q)
+        }
+        try {
+            runBlocking {
+                withContext(main) { reader.login("7", UUID.randomUUID().toString()) }
+                withTimeout(4000) { reader.page.first { it.rows.isNotEmpty() } }
+            }
+        } finally {
+            gate.countDown()
+            settle()
+        }
+    }
+
+    private fun staleContact(revoke: Boolean, failure: Int? = null) {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val cards = AtomicInteger()
@@ -171,7 +191,7 @@ class ReaderTest {
                 q.path == CONTACT -> {
                     entered.countDown()
                     release.await(6, TimeUnit.SECONDS)
-                    sample.respond(q)
+                    if (failure == null) sample.respond(q) else Reply(failure)
                 }
                 q.path == "/admin/users/13" -> Reply(200,
                     """{"client_id":1,"employee_id":13,"first_name":"Новый","last_name":"","phone":""}""")
@@ -183,10 +203,13 @@ class ReaderTest {
         assertTrue(entered.await(6, TimeUnit.SECONDS))
         val updated = runAction { refresh() }
         assertEquals(if (revoke) null else "Новый", updated.contact?.name)
+        val before = routes.toList()
         release.countDown()
         settle()
+        assertEquals(before, routes)
         assertSame(updated, reader.page.value)
         if (revoke) assertFalse("/admin/users/13" in routes)
+        else assertTrue(runAction { back() }.rows.isNotEmpty())
     }
 
     private fun settle() = runBlocking(main) {
@@ -228,7 +251,7 @@ class ReaderTest {
         assertSame(current, reader.page.value)
         assertEquals(1, routes.count { it == LOGOUT })
         assertTrue(correctLogout)
-        assertEquals(39L, runAction { refresh() }.rows.single().id)
+        assertEquals(listOf(39L, 40L), runAction { refresh() }.rows.map { it.id })
     }
 
     private fun secondEmployee(status: Int) {
@@ -255,10 +278,70 @@ class ReaderTest {
             assertTrue(reader.page.value.rows.isEmpty())
         }
         val next = enter("8")
-        assertEquals(39L, next.rows.single().id)
+        assertEquals(listOf(39L, 40L), next.rows.map { it.id })
         release.countDown()
         settle()
         assertFalse(REFRESH in routes)
         assertSame(next, reader.page.value)
+    }
+    @Test fun viewportBoundedAndFilteredBeyondScreen() {
+        val gate = CountDownLatch(1)
+        val first = CountDownLatch(4)
+        start { q ->
+            if (q.path.startsWith("/admin/clients/")) {
+                first.countDown()
+                gate.await(6, TimeUnit.SECONDS)
+                if (q.path == CLIENT_PATH) return@start Reply(503)
+            }
+            sample.respond(q)
+        }
+        val list = enter("busy")
+        assertTrue(list.rows.map { it.client }.distinct().size > 8)
+        assertFalse(CLIENT_PATH in routes)
+        try {
+            runBlocking(main) { reader.visible(list.generation, (1L..12L).toList() + 1L) }
+            assertTrue(first.await(5, TimeUnit.SECONDS))
+            assertEquals(4, routes.count { it.startsWith("/admin/clients/") })
+            assertFalse(reader.page.value.loading)
+        } finally { gate.countDown() }
+        runBlocking { withTimeout(12000) { reader.page.first { it.companies.size == 11 && 1L in it.missing } } }
+        runBlocking(main) { reader.visible(list.generation, listOf(2, 1)) }
+        settle()
+        assertEquals(1, routes.count { it == CLIENT_PATH })
+        val filtered = runAction { filter(Choice(32, "Объект №32")) }
+        assertEquals(132L, filtered.rows.single().id)
+        runAction { open(132) }
+        assertEquals(32L, runAction { back() }.filter?.id)
+    }
+
+    @Test fun directAccessAndDirectoryRevocation() {
+        var revoke = false
+        start { q -> if (revoke && q.path == RIGHTS)
+            Reply(200, """{"permissions":["ticket.view"]}""") else sample.respond(q) }
+        enter()
+        assertNull(runAction { open(11, true) }.detailId)
+        assertNull(runAction { open(39, true) }.detailId)
+        assertEquals(47L, runAction { open(47, true) }.detailId)
+        runAction { back() }
+        runAction { filter(Choice(1, "Север")) }
+        revoke = true
+        val updated = runAction { refresh() }
+        assertNull(updated.filter)
+        assertTrue(updated.companies.isEmpty() && !updated.clientAccess)
+    }
+
+    @Test fun doubleClickAndLostResponse() {
+        val gate = CountDownLatch(1)
+        start { q ->
+            val reply = sample.respond(q)
+            if (q.path.endsWith("/comments")) { gate.await(5, TimeUnit.SECONDS); null } else reply
+        }
+        enter()
+        val ticket = runAction { open(42) }.rows.single()
+        val cmd = Command(Action.NOTE, ticket, "Повтор запрещён")
+        val result = runAction { send(cmd); send(cmd); gate.countDown() }
+        assertTrue(result.message.contains("неизвестен"))
+        assertEquals(1, routes.count { it.endsWith("/comments") })
+        assertEquals(1, result.rows.single().comments.count { it.text == cmd.text })
     }
 }

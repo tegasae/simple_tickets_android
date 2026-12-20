@@ -37,9 +37,9 @@ class ContractTest {
         }.use { host ->
             val s = host.api.enter()
             val rows = s.mine().rows
-            assertEquals(listOf(42L, 26L, 18L), rows.map { it.id })
+            assertEquals(listOf(42L, 26L, 18L, 24L, 31L, 34L, 37L), rows.map { it.id })
             assertEquals("Обслуживание", rows[1].urgency.label)
-            assertEquals("Ожидает проверки", rows[2].state)
+            assertEquals("Ожидает подтверждения", rows[4].state)
             assertEquals("", rows[1].instructions)
             val ticket = s.detail(42)!!
             assertEquals("Садовая, 8", s.organization(ticket.client).address)
@@ -196,7 +196,7 @@ class ContractTest {
                 "\"current_executor_id\":7", "\"current_executor_id\":8")) else answer
         }.use {
             val list = it.api.enter().mine()
-            assertEquals(listOf(42L, 26L), list.rows.map { ticket -> ticket.id })
+            assertEquals(listOf(42L, 26L, 24L, 31L, 34L, 37L), list.rows.map { ticket -> ticket.id })
             assertTrue(list.incomplete)
         }
     }

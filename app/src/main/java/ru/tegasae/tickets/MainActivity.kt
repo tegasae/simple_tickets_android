@@ -10,14 +10,12 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
-import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,15 +25,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.*
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val reader by viewModels<Reader>()
@@ -45,17 +40,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
+        reader.init(applicationContext)
         setContent {
             MaterialTheme(if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF70DACE))
                 else lightColorScheme(primary = Color(0xFF00685F), background = Color(0xFFF2F6F6),
-                    surface = Color.White, onSurface = Color(0xFF122D31))) {
-                Tickets(reader)
+                    surface = Color.White, onSurface = Color(0xFF142F3F))) {
+                Tickets(reader) { moveTaskToBack(true) }
             }
         }
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) returning = true
+        if (!isChangingConfigurations) { returning = true; reader.hide() }
         super.onStop()
     }
 
@@ -66,173 +62,269 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val inset = Modifier.padding(horizontal = 18.dp)
-private val action = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-private val colors @Composable get() = MaterialTheme.colorScheme
-private val type @Composable get() = MaterialTheme.typography
+internal val inset = Modifier.padding(horizontal = 16.dp)
+internal val action = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+internal val colors @Composable get() = MaterialTheme.colorScheme
+internal val type @Composable get() = MaterialTheme.typography
+internal val compact @Composable get() = with(LocalDensity.current) {
+    val size = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    size.width.toDp() < 360.dp || fontScale > 1.15f || size.height.toDp() < 500.dp
+}
 
 @Composable
-internal fun Tickets(reader: Reader) {
+internal fun Notice(text: String) {
+    if (text.isNotBlank()) Text(text, Modifier.fillMaxWidth().background(colors.secondaryContainer, RoundedCornerShape(12.dp))
+        .semantics { liveRegion = LiveRegionMode.Polite }.padding(12.dp), color = colors.onSecondaryContainer)
+}
+
+@Composable
+internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+internal fun Sheet(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    BackHandler { dismiss() }
+    Column(inset.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TextButton(onClick = dismiss) { Text("‹  Назад") }
+        Text(title, Modifier.semantics { heading() }, style = type.headlineSmall, fontWeight = FontWeight.Bold)
+        content()
+    }
+}
+
+@Composable
+internal fun Input(label: String, value: String, many: Boolean = false, change: (String) -> Unit) {
+    OutlinedTextField(value, change, Modifier.fillMaxWidth(), label = { Text(label) },
+        singleLine = !many, shape = RoundedCornerShape(12.dp))
+}
+
+@Composable
+internal fun Toggle(label: String, value: Boolean, update: (Boolean) -> Unit) {
+    Row(action.toggleable(value, role = Role.Checkbox, onValueChange = update),
+        verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(value, null)
+        Text(label, Modifier.padding(start = 12.dp))
+    }
+}
+
+@Composable
+private fun Tickets(reader: Reader, leave: () -> Unit) {
     val page by reader.page.collectAsStateWithLifecycle()
-    BackHandler(enabled = page.detailId != null) { reader.back() }
-    Scaffold(
-        modifier = Modifier.imePadding(),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            if (page.signedIn) Row(
-                inset.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(
-                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (page.detailId == null) {
-                    Text(stringResource(R.string.app_name), Modifier.weight(1f),
-                        style = type.titleMedium, color = colors.primary)
-                } else {
-                    TextButton(onClick = reader::back, modifier = Modifier.weight(1f)) {
-                        Text("‹  Мои заявки")
-                    }
-                }
-                TextButton(onClick = { reader.logout() }) { Text("Выйти") }
+    BackHandler { if (page.detailId != null) reader.back() else leave() }
+    Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
+        Box(Modifier.safeDrawingPadding().imePadding()) {
+            if (!page.signedIn) Login(page, reader)
+            else key(page.generation) { Workspace(page, reader) }
+        }
+    }
+}
+
+@Composable
+private fun Workspace(page: Page, reader: Reader) {
+    var panel by remember { mutableStateOf("") }
+    var command by remember { mutableStateOf(if (page.loading || page.error.isNotEmpty()) null else reader.draft?.a) }
+    val back = { panel = "" }
+    val t = page.rows.singleOrNull()?.takeIf { page.detailId != null }
+    val acts = t?.let { page.actor.actions(it) }.orEmpty()
+    val labels = listOf("Заявка", "Комментарии", "Статусы")
+    var tab by remember { mutableIntStateOf(0) }
+    var menu by remember { mutableStateOf(false) }
+    val narrow = compact
+    when {
+        command != null -> CommandForm(requireNotNull(command), t, reader, page) { reader.draft = null; command = null }
+        panel == "user" -> Sheet("Сотрудник №${page.actor.id}", back) {
+            Text(reader.book.selected.name)
+            if (reader.book.selected.local) Notice("Учебные данные. Изменения хранятся до остановки процесса.")
+            var id by remember { mutableStateOf("") }
+            Input("Номер заявки", id) { id = it.filter(Char::isDigit) }
+            OutlinedButton({ reader.open(id.toLong(), true) }, action, enabled = (id.toLongOrNull() ?: 0) > 0) {
+                Text("Открыть по номеру")
+            }
+            Button({ reader.logout() }, action) { Text("Выйти") }
+        }
+        panel == "filter" -> Sheet("Поиск по клиенту", back) {
+            OutlinedButton({ reader.filter(null) }, action) { Text("Все клиенты") }
+            Directory(reader, page, Catalog.CLIENTS, onPick = reader::filter)
+        }
+        panel == "lists" -> Sheet("Списки", back) {
+            Board.entries.forEach { b -> OutlinedButton({ reader.switch(b) }, action) { Text(b.title) } }
+            if (page.actor.canCreate) Button({ command = Action.NEW }, action) { Text("＋ Принять заявку") }
+        }
+        panel == "tabs" -> Sheet("Карточка", back) {
+            labels.forEachIndexed { index, label ->
+                OutlinedButton({ tab = index; back() }, action) { Text(label) }
             }
         }
-    ) { padding ->
-        if (!page.signedIn) Login(page, reader, Modifier.padding(padding))
-        else Column(Modifier.padding(padding).fillMaxSize()) {
-            if (page.detailId == null) {
-                Text("Мои заявки", inset.semantics { heading() }, style = type.headlineMedium,
-                    fontWeight = FontWeight.Bold)
+        else -> Column(Modifier.fillMaxSize()) {
+            Surface {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (page.detailId != null) IconButton(reader::back, enabled = !page.writing) {
+                        Icon(painterResource(R.drawable.ic_back), "К списку")
+                    }
+                    Text(page.detailId?.let { "№$it" } ?: if (narrow) page.board.short else page.board.title,
+                        Modifier.weight(1f).padding(start = 6.dp).semantics { heading() },
+                        style = if (narrow) type.titleSmall else type.titleLarge, fontWeight = FontWeight.Bold)
+                    if (page.detailId == null && !page.loading && page.error.isEmpty()) Text("${page.rows.size}",
+                        Modifier.background(colors.secondaryContainer, RoundedCornerShape(20.dp)).padding(6.dp),
+                        style = type.labelLarge, color = colors.onSecondaryContainer)
+                    IconButton(reader::refresh, enabled = !page.writing) {
+                        Icon(painterResource(R.drawable.ic_refresh), "Обновить")
+                    }
+                    if (page.detailId == null) IconButton({ panel = "user" }, enabled = !page.writing) {
+                        Text("Я", Modifier.semantics { contentDescription = "Профиль" }.background(colors.primaryContainer, RoundedCornerShape(24.dp)).padding(8.dp),
+                            color = colors.onPrimaryContainer, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (Action.REPLACE in acts) Box {
+                        IconButton({ menu = true }) { Icon(painterResource(R.drawable.ic_more), "Ещё") }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem({ Text(Action.REPLACE.label) }, {
+                                menu = false
+                                command = Action.REPLACE
+                            })
+                        }
+                    }
+                }
             }
-            if (page.message.isNotBlank()) Notice(page.message)
+            if (page.detailId == null && !page.writing) {
+                Row(inset.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (narrow) TextButton({ panel = "lists" }) { Text("Списки") }
+                    TextButton({ panel = "filter" }, Modifier.weight(1f), enabled = !page.loading,
+                        colors = ButtonDefaults.textButtonColors(containerColor = colors.surfaceVariant),
+                        shape = RoundedCornerShape(14.dp)) {
+                        Icon(painterResource(R.drawable.ic_search), null)
+                        Text(page.filter?.name ?: if (narrow) "Клиент" else "Поиск по клиенту",
+                            Modifier.padding(start = 8.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                    if (!narrow && page.filter != null) IconButton({ reader.filter(null) }) {
+                        Text("×", Modifier.semantics { contentDescription = "Снять фильтр" })
+                    }
+
+                }
+            }
+            if (narrow && page.filter != null && page.detailId == null)
+                TextButton({ reader.filter(null) }, inset) { Text("× " + page.filter.name, maxLines = 1) }
+            if (t != null) {
+                if (narrow) TextButton({ panel = "tabs" }, Modifier.fillMaxWidth()) { Text(labels[tab] + " ▾") }
+                else Row(Modifier.fillMaxWidth()) {
+                    labels.forEachIndexed { i, label ->
+                        TextButton({ tab = i }, Modifier.weight(if (i == 1) 1.5f else 1f).semantics { selected = i == tab },
+                            contentPadding = PaddingValues(0.dp)) {
+                            Text(label, fontWeight = if (i == tab) FontWeight.Bold else FontWeight.Normal,
+                                color = if (i == tab) colors.primary else colors.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    page.loading -> {
-                        var hint by remember { mutableStateOf("Проверяем доступ…") }
-                        LaunchedEffect(page) {
-                            delay(750)
-                            hint = "Загружаем данные…"
-                            delay(3500)
-                            hint = "Это занимает больше времени…"
-                        }
-                        Center(hint, true)
+                    page.loading -> Column(inset.align(Alignment.Center)) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(if (page.writing) "Сохраняем…" else "Обновляем…")
                     }
-                    page.error.isNotBlank() -> Center(page.error)
-                    page.rows.isEmpty() -> Center("Сейчас вам ничего не назначено")
-                    page.detailId != null -> Detail(page)
+                    page.error.isNotEmpty() -> Column(inset.verticalScroll(rememberScrollState())) {
+                        Notice(page.message); Notice(page.error)
+                        Button(reader::refresh, action) { Text("Повторить") }
+                    }
+                    t != null -> key(tab) { Detail(page, t, tab, acts) { command = it } }
                     else -> Queue(page, reader)
                 }
             }
-            Box(inset.padding(vertical = 10.dp)) {
-                Button(onClick = reader::refresh, modifier = action) {
-                    Text(if (page.error.isEmpty()) "Обновить" else "Повторить")
+            if (!narrow && page.detailId == null && !page.writing) Surface {
+                Column {
+                    if (page.actor.canCreate) Button({ command = Action.NEW }, inset.padding(top = 8.dp).then(action),
+                        shape = RoundedCornerShape(14.dp)) { Text("＋ Принять заявку") }
+                    val icons = listOf(R.drawable.ic_list, R.drawable.ic_work, R.drawable.ic_check,
+                        R.drawable.ic_inbox, R.drawable.ic_history)
+                    Row {
+                        Board.entries.forEach { b ->
+                            val on = page.board == b
+                            Column(Modifier.weight(1f).clickable { reader.switch(b) }.semantics(mergeDescendants = true) {
+                                selected = on
+                            }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(painterResource(icons[b.ordinal]), null,
+                                    Modifier.background(if (on) colors.primaryContainer else Color.Transparent,
+                                        RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
+                                    tint = if (on) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                                Text(b.short, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-@Composable
-private fun Login(page: Page, reader: Reader, modifier: Modifier) {
-    var login by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var shown by remember { mutableStateOf(false) }
-    val ready = login.isNotBlank() && password.isNotBlank() && !page.loading
-    val submit = {
-        if (ready) {
-            reader.login(login.trim(), password)
-            password = ""
-            shown = false
-        }
-    }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
-        Image(painterResource(R.drawable.ic_ticket), null, Modifier.size(56.dp))
-        Text(stringResource(R.string.app_name), style = type.headlineLarge, fontWeight = FontWeight.Bold)
-        Text("Вход сотрудника", style = type.titleLarge)
-        Text("Учебный режим · Введите логин 7 или 8 и любой вымышленный пароль. Не вводите рабочие данные.",
-            color = colors.onSurfaceVariant)
-        OutlinedTextField(login, { login = it }, Modifier.fillMaxWidth().testTag("login"),
-            enabled = !page.loading, label = { Text("Логин") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().testTag("password"),
-            enabled = !page.loading, label = { Text("Пароль") }, singleLine = true,
-            visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }))
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(shown, role = Role.Checkbox) { shown = it },
-            verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(shown, onCheckedChange = null, modifier = Modifier.padding(end = 10.dp))
-            Text("Показать пароль")
-        }
-        if (page.error.isNotBlank()) Notice(page.error)
-        if (page.message.isNotBlank()) Notice(page.message)
-        Button(onClick = submit, enabled = ready, modifier = action) {
-            Text(if (page.loading) "Входим…" else "Войти")
-        }
-    }
-}
-
-@Composable
-private fun Notice(text: String) {
-    Text(text, inset.semantics { liveRegion = LiveRegionMode.Polite }, color = colors.primary,
-        fontWeight = FontWeight.SemiBold)
-}
-
-@Composable
-private fun Center(text: String, busy: Boolean = false) {
-    Column(inset.fillMaxSize().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (busy) CircularProgressIndicator(Modifier.padding(16.dp))
-        Notice(text)
-    }
-}
-
-private fun Instant.local(pattern: String): String =
-    atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(pattern, Locale.forLanguageTag("ru")))
+internal fun Instant.local(pattern: String = "dd.MM.yyyy HH:mm") =
+    DateTimeFormatter.ofPattern(pattern).withZone(ZoneId.systemDefault()).format(this)
 
 @Composable
 private fun Header(ticket: Ticket) {
-    val urgent = ticket.urgency == Urgency.URGENT
-    Text("№${ticket.id}  ·  ${ticket.urgency.label}", color = if (urgent) colors.error else colors.primary,
-        style = type.labelLarge, fontWeight = FontWeight.Bold)
-    Text(ticket.title, style = type.titleLarge, fontWeight = FontWeight.SemiBold)
-    Text(ticket.state, style = type.titleMedium)
-    Text(ticket.planned?.local("d MMM yyyy, HH:mm 'UTC'xxx") ?: "Без срока",
-        color = colors.onSurfaceVariant)
+    Column {
+        val tint = when (ticket.urgency) {
+            Urgency.URGENT -> colors.error
+            Urgency.NORMAL -> colors.primary
+            Urgency.MAINTENANCE -> if (isSystemInDarkTheme()) Color(0xFFA0CCFF) else Color(0xFF245B96)
+        }
+        Text("№${ticket.id}  ·  ${ticket.urgency.label}",
+            Modifier.background(tint.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).padding(5.dp),
+            color = tint, style = type.labelLarge)
+        Text(ticket.planned?.atOffset(ZoneOffset.UTC)?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) ?: "Без срока",
+            Modifier.padding(top = 4.dp), style = type.bodySmall)
+    }
+    Text(ticket.title, style = type.titleMedium, fontWeight = FontWeight.Bold)
 }
 
 @Composable
 private fun Queue(page: Page, reader: Reader) {
-    val scroll = rememberLazyListState(reader.restoredIndex, reader.restoredOffset)
-    LaunchedEffect(scroll, page) {
+    if (page.rows.isEmpty()) {
+        Column(inset.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
+            Notice(page.message)
+            Text(if (page.filter != null) "У этого клиента здесь нет заявок" else "Список пуст")
+        }
+        return
+    }
+    val scroll = remember { androidx.compose.foundation.lazy.LazyListState(reader.restoredIndex, reader.restoredOffset) }
+    LaunchedEffect(scroll) {
         val target = page.rows.indexOfFirst { it.id == reader.focus }
         if (target >= 0) {
             snapshotFlow { scroll.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
-            if (scroll.layoutInfo.visibleItemsInfo.none { it.index == target }) {
-                scroll.scrollToItem(target)
-            }
+            if (scroll.layoutInfo.visibleItemsInfo.none { it.index == target }) scroll.scrollToItem(target)
         }
+        snapshotFlow { scroll.layoutInfo.visibleItemsInfo.map { it.index } }.collect { indices ->
+            reader.visible(page.generation, indices.mapNotNull { page.rows.getOrNull(it)?.client })
+        }
+    }
+    LaunchedEffect(scroll) {
         snapshotFlow { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset }
             .collect { (index, pixels) -> reader.position(page.rows[index].id, index, pixels) }
     }
     Column(inset) {
-        Text("Обновлено в ${page.updated.local("HH:mm:ss")}", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = type.bodyMedium,
-            color = colors.onSurfaceVariant)
-        LazyColumn(state = scroll, contentPadding = PaddingValues(vertical = 12.dp),
+        if (page.message.isNotEmpty()) Box(Modifier.weight(0.32f, false).verticalScroll(rememberScrollState())) {
+            Notice(page.message)
+        }
+        LazyColumn(Modifier.weight(1f), state = scroll, contentPadding = PaddingValues(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(page.rows, key = { it.id }) { ticket ->
                 val focus = remember { FocusRequester() }
-                Card(onClick = {
-                    reader.position(page.rows[scroll.firstVisibleItemIndex].id,
-                        scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
-                    reader.open(ticket.id)
-                }, modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("ticket-${ticket.id}"),
-                    colors = CardDefaults.cardColors(containerColor = colors.surface),
-                    shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth().focusRequester(focus).testTag("ticket-${ticket.id}")
+                    .clickable {
+                        reader.position(page.rows[scroll.firstVisibleItemIndex].id,
+                            scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+                        reader.open(ticket.id)
+                    }) {
+                    Panel {
                         Header(ticket)
-                        HorizontalDivider()
-                        Text(page.companies[ticket.client]?.name ?: if (page.clientAccess)
-                            "Организация недоступна" else "Нет доступа к организации")
+                        Text(page.companies[ticket.client]?.name ?: when {
+                            !page.clientAccess -> "Нет доступа к организации"
+                            ticket.client in page.missing -> "Организация недоступна"
+                            else -> "Клиент №${ticket.client}…"
+                        }, color = colors.onSurfaceVariant, style = type.bodyMedium)
+                        if (page.board != Board.MINE) Text(ticket.state, color = colors.primary)
                     }
                 }
                 if (reader.focus == ticket.id) LaunchedEffect(ticket.id) { focus.requestFocus(); reader.focused() }
@@ -242,38 +334,63 @@ private fun Queue(page: Page, reader: Reader) {
 }
 
 @Composable
-private fun Field(label: String, value: String) {
-    Text(label, style = type.labelLarge, color = colors.primary)
-    Text(value, style = type.bodyLarge)
+private fun Field(name: String, value: String) {
+    Text(name, style = type.labelLarge, color = colors.primary)
+    Text(value.ifBlank { "—" })
 }
 
+internal fun Page.person(id: Long) = staff.find { it.id == id }?.name?.takeIf { it.isNotBlank() }
+    ?: if (id == 0L) "Не назначен" else "Сотрудник №$id"
+internal fun Page.department(id: Long) = teams.find { it.id == id }?.name
+    ?: if (id == 0L) "Не выбран" else "Отдел №$id"
+
 @Composable
-private fun Detail(page: Page) {
-    val row = page.rows.single()
-    val company = page.companies[row.client]
-    Column(inset.fillMaxSize().verticalScroll(rememberScrollState()),
+private fun Detail(p: Page, t: Ticket, tab: Int, acts: Set<Action>, onAction: (Action) -> Unit) {
+    Column(inset.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Header(row)
-        Surface(shape = RoundedCornerShape(18.dp), color = colors.surface) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(company?.name ?: if (page.clientAccess) "Организация недоступна"
-                    else "Нет доступа к организации", style = type.titleMedium)
-                Field("Адрес организации", company?.address?.ifBlank { "Адрес не указан" } ?: "Недоступен")
-                HorizontalDivider()
-                Field("Комментарий к назначению", row.instructions.ifBlank { "Комментарий не добавлен" })
-                if (row.instructions.isBlank() && company?.address.isNullOrBlank()) {
-                    Text("Место выезда не подтверждено. Уточните перед поездкой.", color = colors.error)
-                }
+        Notice(p.message)
+        if (tab == 0) {
+            Panel {
+                Header(t)
+                Text(t.state, color = colors.primary, fontWeight = FontWeight.Bold)
+                Text(t.description)
+                if (t.recommended) Text("Рекомендована удалённая работа")
+                if (t.code == "ready_for_review" || t.closed) Field("Результат", t.result)
+                Field("Учтено", "${t.seconds / 3600} ч ${t.seconds / 60 % 60} мин ${t.seconds % 60} с")
+            }
+            val client = p.companies[t.client]
+            Panel {
+                Field("Клиент", client?.name ?: if (p.clientAccess) "Справочник недоступен" else "Нет доступа к организации")
+                Field("Отдел", p.department(t.department))
+                Field("Исполнитель", p.person(if (t.closed) t.lastOwner else t.owner))
+                Field("Создана", t.created.local())
+                t.finished?.let { Field("Завершена", it.local()) }
+            }
+            Panel {
+                Field("Адрес организации", client?.address.orEmpty())
+                Field("Комментарий к назначению", t.instructions.ifBlank { "Комментарий не добавлен" })
+                Field("Контакт", when {
+                    t.contact == 0L -> "Не указан"
+                    !p.contactAccess -> "Нет доступа к контакту"
+                    else -> p.contact?.name ?: "Контакт недоступен"
+                })
+                p.contact?.let { Field("Телефон", it.phone) }
+            }
+            for (act in acts - setOf(Action.NOTE, Action.REPLACE)) {
+                Button({ onAction(act) }, action) { Text(act.label) }
+            }
+        } else {
+            if (tab == 1 && Action.NOTE in acts)
+                Button({ onAction(Action.NOTE) }, action) { Text(Action.NOTE.label) }
+            val entries = if (tab == 1) t.comments else t.events
+            if (entries.isEmpty()) Text("Комментариев пока нет")
+            for (e in entries.asReversed()) Panel {
+                if (tab == 2) Text(statusName(e.code), style = type.titleMedium, color = colors.primary)
+                Text(p.person(e.actor) + " · " + e.at.local(), style = type.bodyMedium)
+                if (e.executor > 0) Text("Исполнитель — " + p.person(e.executor))
+                if (e.code == "at_work") Text(if (e.remote) "Удалённо" else "Выезд")
+                if (e.text.isNotBlank()) Text(e.text)
             }
         }
-        Field("Контакт", when {
-            row.contact == 0L -> "Контакт не указан"
-            !page.contactAccess -> "Нет доступа к контакту"
-            page.contact == null -> "Контакт недоступен"
-            else -> listOf(page.contact.name, page.contact.phone).filter { it.isNotBlank() }
-                .joinToString("\n").ifBlank { "Контакт не указан" }
-        })
-        Field("Описание", row.description.ifBlank { "Описание не указано" })
-        Text("Обновлено в ${page.updated.local("HH:mm:ss")}", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = type.bodyMedium)
     }
 }

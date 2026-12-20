@@ -14,6 +14,16 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [30], qualifiers = "w360dp-h640dp-port")
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 class LocalScreenTest : ScreenCases() {
+    @Config(sdk = [30, 31])
+    @Test fun rootBack() {
+        enter("service")
+        waitFor("№26  ·  Обслуживание")
+        ui.activityRule.scenario.onActivity {
+            it.onBackPressedDispatcher.onBackPressed()
+            org.junit.Assert.assertFalse(it.isFinishing)
+        }
+    }
+
     @Test fun launcherAndApplicationLabel() {
         ui.activityRule.scenario.onActivity { activity ->
             val pm = activity.packageManager
@@ -42,7 +52,48 @@ class LocalScreenTest : ScreenCases() {
             assertEquals(Configuration.ORIENTATION_LANDSCAPE, it.resources.configuration.orientation)
         }
         ui.onNodeWithText("Комментарий не добавлен").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithText("Выйти").assertIsDisplayed()
-        ui.onNodeWithText("Обновить").assertIsDisplayed()
+        ui.onNodeWithContentDescription("К списку").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Обновить").assertIsDisplayed()
+    }
+    @Config(qualifiers = "w320dp-h640dp-port")
+    @Test fun compactBoardAndTabs() {
+        RuntimeEnvironment.setFontScale(2f)
+        ui.activityRule.scenario.recreate()
+        enter("7")
+        waitFor("№42  ·  Срочно")
+        ui.onNodeWithText("Списки").performClick()
+        ui.onNodeWithText("Входящие").performScrollTo().performClick()
+        waitFor("№42  ·  Срочно")
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("ticket-46"))
+        ui.onNodeWithTag("ticket-46").performClick()
+        waitFor("Назначить исполнителя")
+        ui.onNodeWithContentDescription("Ещё").assertDoesNotExist()
+        ui.onNodeWithText("Назначить исполнителя").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Заявка ▾").performClick()
+        ui.onNodeWithText("Комментарии").performScrollTo().performClick()
+        ui.onNodeWithText("Добавить комментарий").performScrollTo().assertIsDisplayed()
+    }
+    @Config(qualifiers = "w400dp-h800dp-port-night")
+    @Test fun initialAssignmentDarkTheme() {
+        enter("7")
+        waitFor("№42  ·  Срочно")
+        ui.onNodeWithText("Входящие").performClick()
+        waitFor("№42  ·  Срочно")
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("ticket-46"))
+        ui.onNodeWithTag("ticket-46").performClick()
+        waitFor("Назначить исполнителя")
+        ui.onNodeWithText("Назначить исполнителя").performScrollTo().performClick()
+        ui.onNodeWithText("Отдел · Не выбран").performScrollTo().performClick()
+        waitFor("Сервис · №1")
+        ui.onNodeWithText("Сервис · №1").performScrollTo().performClick()
+        ui.onNodeWithText("Выбрать исполнителя").performScrollTo().performClick()
+        waitFor("Анна Волкова · №8")
+        ui.onNodeWithText("Мария Шилова · №10").assertDoesNotExist()
+        ui.onNodeWithText("Анна Волкова · №8").performScrollTo().performClick()
+        ui.onNodeWithTag("submit").performScrollTo().performClick()
+        ui.onNodeWithText("Назначить").performClick()
+        waitFor("Анна Волкова")
+        ui.onNodeWithText("Назначить исполнителя").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Ещё").assertIsDisplayed()
     }
 }

@@ -11,8 +11,8 @@ android {
         applicationId = "ru.tegasae.tickets"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.1.1-a3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -37,7 +37,7 @@ android {
 }
 kotlin { compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 
-// A3 ships only a self-contained synthetic build.
+// Only a verification build is supported.
 androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) { it.enable = false }
 
 dependencies {

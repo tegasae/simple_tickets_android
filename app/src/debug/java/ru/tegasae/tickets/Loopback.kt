@@ -20,19 +20,21 @@ internal class Query(val method: String, val path: String, val headers: Map<Stri
 internal class Reply(val code: Int, val json: String = "{}", val retryAfterZero: Boolean = false)
 
 // Debug-only HTTP/1.1 fixture. No platform-wide trust changes or certificate files.
-internal class Loopback(private val answer: (Query) -> Reply?) : Closeable {
+internal class Loopback(secure: Boolean = true, certificate: HeldCertificate? = null, private val answer: (Query) -> Reply?) : Closeable {
+    constructor(handler: (Query) -> Reply?) : this(true, null, handler)
     private val host = "127.0.0.1"
-    private val identity = HeldCertificate.Builder().commonName("A3")
+    val identity = certificate ?: HeldCertificate.Builder().commonName("A3")
         .addSubjectAlternativeName(host).duration(1, TimeUnit.DAYS).build()
-    private val listener = HandshakeCertificates.Builder().heldCertificate(identity).build()
+    private val listener = if (!secure) java.net.ServerSocket(0, 8, InetAddress.getByName(host)) else HandshakeCertificates.Builder().heldCertificate(identity).build()
         .sslContext().serverSocketFactory.createServerSocket(0, 8, InetAddress.getByName(host))
     private val pool = Executors.newCachedThreadPool { task -> Thread(task, "A3-loopback").apply { isDaemon = true } }
     private val slots = Semaphore(8)
+    val address = (if (secure) "https" else "http") + "://$host:${listener.localPort}/"
     val api: Api
 
     init {
         val trust = HandshakeCertificates.Builder().addTrustedCertificate(identity.certificate).build()
-        api = Api("https://$host:${listener.localPort}/".toHttpUrl(), OkHttpClient.Builder()
+        api = Api(address.toHttpUrl(), OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
             .sslSocketFactory(trust.sslSocketFactory(), trust.trustManager))
         pool.execute {
@@ -73,7 +75,7 @@ internal class Loopback(private val answer: (Query) -> Reply?) : Closeable {
             headers[line.substringBefore(':').lowercase()] = line.substringAfter(':').trim()
         }
         val length = headers["content-length"]?.toLongOrNull() ?: 0L
-        if (length !in 0..8192L) return
+        if (length !in 0..65536L) return
         val reply = answer(Query(parts[0], parts[1], headers, input.readUtf8(length))) ?: return
         val payload = reply.json.encodeToByteArray()
         val extra = if (reply.retryAfterZero) "Retry-After: 0\r\n" else ""
