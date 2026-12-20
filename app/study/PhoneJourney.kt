@@ -52,6 +52,22 @@ class PhoneJourney : Journey() {
             instrumentation.runOnMainSync {
                 ime = window.decorView.rootWindowInsets.isVisible(WindowInsets.Type.ime())
             }
+            if (label == "search" && !ime) {
+                for (attempt in 1..10) {
+                    instrumentation.runOnMainSync {
+                        val current = window.currentFocus ?: return@runOnMainSync
+                        current.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                            .showSoftInput(current, 0)
+                        window.insetsController?.show(WindowInsets.Type.ime())
+                    }
+                    Thread.sleep(500)
+                    instrumentation.runOnMainSync {
+                        ime = window.decorView.rootWindowInsets.isVisible(WindowInsets.Type.ime())
+                    }
+                    if (ime) break
+                }
+                ui.waitForIdle()
+            }
             val image = requireNotNull(instrumentation.uiAutomation.takeScreenshot()).copy(Bitmap.Config.ARGB_8888, false)
             val pixels = mutableSetOf<Int>()
             for (x in 0 until image.width step 7) for (y in 100 until image.height - 100 step 7)

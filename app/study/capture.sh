@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs only on a disposable GitHub-hosted emulator. No application data is exported.
-set -euo pipefail
+set -Eeuo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 [[ "$(adb get-serialno)" == emulator-* ]]
-trap 'echo "::error::Capture failed on line $LINENO"' ERR
+trap 'echo "::error::Capture failed on line $LINENO (${version:-prepare} ${width:-0} ${theme:-unknown})"' ERR
 base=e229f97f29dccf83e7acd6222676c4f2e020cefc
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 old="$RUNNER_TEMP/baseline"
@@ -33,9 +33,14 @@ collect() {
         [[ "$file" =~ ^[a-z-]+\.(png|txt|csv)$ ]] || continue
         adb exec-out run-as "$pkg" cat "files/review/$file" >"$out/$file"
     done
+    echo "Captured $version $width $theme $(ls "$out")"
     if ! grep -q 'OK (' "$RUNNER_TEMP/study.txt"; then
+        echo "::error::$version $width $theme instrumentation failed"
         grep -Eo '(Journey|PhoneJourney)\.kt:[0-9]+' "$RUNNER_TEMP/study.txt" | while read -r loc; do echo "::error::$version $width $loc"; done
         exit 1
+    fi
+    if test "$width" = 360; then
+        echo "::notice::$version night=$theme $(cat "$out/search.txt") $(tail -1 "$out/field.csv") $(tail -1 "$out/duty.csv") $(cat "$out/field-frames.txt") $(cat "$out/duty-frames.txt") PNG=$(find "$out" -name '*.png' | wc -l)"
     fi
     for info in "$out"/*.txt; do
         [[ "$info" == *-frames.txt ]] && continue
@@ -44,13 +49,13 @@ collect() {
     if test "$width" = 360; then
         grep -q 'ime=true' "$out/search.txt"
         for f in list profile card search confirmed-refresh-failed; do test -s "$out/$f.png"; done
-        echo "::notice::$version night=$theme $(cat "$out/search.txt") $(tail -1 "$out/field.csv") $(tail -1 "$out/duty.csv") $(cat "$out/field-frames.txt") $(cat "$out/duty-frames.txt")"
     else
         test -s "$out/compact-list.png"
         test -s "$out/compact-card.png"
         echo "::notice::$version compact night=$theme $(cat "$out/compact-card.txt")"
     fi
 }
+failed=0
 for version in before after; do
     tree="$PWD"
     if test "$version" = before; then tree="$old"; fi
@@ -59,7 +64,21 @@ for version in before after; do
     adb install -r -t "$tree/app/build/outputs/apk/debug/app-debug.apk"
     adb install -r -t "$tree/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
     for theme in no yes; do
-        collect "$version" 360 1.0 "" "$theme"
-        collect "$version" 320 2.0 "#fieldEngineer" "$theme"
+        # Keep the other configurations even when one fails. Preserve a failing job status.
+        for width in 360 320; do
+            set +e
+            (
+                set -e
+                if test "$width" = 360; then
+                    collect "$version" 360 1.0 "" "$theme"
+                else
+                    collect "$version" 320 2.0 "#fieldEngineer" "$theme"
+                fi
+            )
+            status=$?
+            set -e
+            if (( status != 0 )); then failed=1; fi
+        done
     done
 done
+exit "$failed"

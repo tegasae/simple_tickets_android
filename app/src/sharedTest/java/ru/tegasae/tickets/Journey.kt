@@ -30,6 +30,8 @@ abstract class Journey {
             original = book.selected
             server = Loopback(false) { q ->
                 if (q.path.endsWith("permissions") && fail.compareAndSet(true, false)) return@Loopback Reply(503)
+                if (q.path == "/admin/clients/2") return@Loopback Reply(200,
+                    """{"client_id":2,"name":"Север","address":"Озёрная, 16","enabled":true}""")
                 if (q.path == "/admin/clients/") return@Loopback Reply(200,
                     """[{"client_id":1,"name":"Север","address":"Садовая, 8","enabled":true},{"client_id":2,"name":"Север","address":"Озёрная, 16","enabled":true}]""")
                 if (q.method == "POST" && q.path == "/admin/tickets/")
@@ -115,7 +117,6 @@ abstract class Journey {
             shot("compact-card")
             return
         }
-        shot("list")
         start()
         choose(false)
         await(hasTestTag("ticket-42")).tap()
@@ -131,6 +132,7 @@ abstract class Journey {
 
     @Test fun dutyEngineer() {
         signIn()
+        shot("list")
         await(hasContentDescription("Профиль")).performClick()
         text("Диагностика последнего действия").performScrollTo().performClick()
         shot("profile")
@@ -149,7 +151,7 @@ abstract class Journey {
         await(hasText("Повторить") or hasText("Обновить карточку"))
         stop("duty")
         assertEquals(2L, registered.get())
-        if (modern) text("Копировать сводку").assertExists()
+        if (modern) text("Копировать сводку").performScrollTo().assertIsDisplayed()
         shot("confirmed-refresh-failed")
         assertEquals(1, posts.get())
         await(hasText("Повторить") or hasText("Обновить карточку")).tap()
