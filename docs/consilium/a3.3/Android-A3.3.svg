@@ -1,0 +1,357 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1184" height="886" viewBox="0 0 1184 886" font-family="Roboto, Arial, sans-serif" role="img" aria-labelledby="title desc"><title id="title">Простые заявки · вариант A3.3</title><desc id="desc">Три эскиза для Android. Назначенные заявки, выбор клиента по названию и адресу, карточка с отдельным комментарием назначения. Для регистрации служит маленькая пиктограмма с плюсом в шапке.</desc><defs><clipPath id="screen"><rect width="360" height="752" rx="24"/></clipPath><linearGradient id="top" x2="1" y2=".5"><stop stop-color="#103E93"/><stop offset="1" stop-color="#135ED9"/></linearGradient></defs>
+<rect x="0" y="0" width="1184" height="886" rx="0" fill="#E0EBFC" stroke="none" stroke-width="1"/>
+<rect x="26" y="21" width="44" height="44" rx="12" fill="#1056CB" stroke="none" stroke-width="1"/>
+<g transform="translate(34.5 29.5) scale(1.125)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6" fill="none" stroke="#FFFFFF" stroke-width="2.1"/>
+</g>
+<text x="84" y="52" font-size="28" fill="#122849" font-weight="700" text-anchor="start">Простые заявки</text>
+<text x="1158" y="48" font-size="16" fill="#4D6483" font-weight="500" text-anchor="end">Android   /   A3.3     •     Макет</text>
+<g transform="translate(26 94)" >
+<rect x="-2" y="1" width="364" height="756" rx="26" fill="#BACFED" stroke="none" stroke-width="1"/>
+<rect x="-1" y="-1" width="362" height="754" rx="25" fill="#BDD2F2" stroke="none" stroke-width="1"/>
+<g clip-path="url(#screen)">
+<rect x="0" y="0" width="360" height="752" rx="0" fill="#F1F6FE" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="360" height="151" rx="0" fill="url(#top)" stroke="none" stroke-width="1"/>
+<text x="21" y="19" font-size="12" fill="#FFFFFF" font-weight="600" text-anchor="start">9:41</text>
+<path stroke-linecap="round" stroke-linejoin="round" d="M277 11q7-6 14 0m-12 3q5-4 10 0m-7 3q2-2 4 0" fill="none" stroke="#FFFFFF" stroke-width="1.7"/>
+<path stroke-linecap="round" stroke-linejoin="round" d="M297 18l12-11v11Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0"/>
+<rect x="316" y="9" width="19" height="9" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.2"/>
+<rect x="318" y="11" width="14" height="5" rx="1" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<rect x="336" y="11" width="2" height="5" rx="1" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="17" y="64" font-size="22" fill="#FFFFFF" font-weight="700" text-anchor="start">Назначены</text>
+<rect x="148" y="42" width="27" height="25" rx="13" fill="#376FC4" stroke="none" stroke-width="1"/>
+<text x="161.5" y="60" font-size="14" fill="#FFFFFF" font-weight="600" text-anchor="middle">4</text>
+<g transform="translate(218.5 43.5) scale(0.9583333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M6 4h10m-10 0a2 2 0 0 0-2 2v13q0 2 2 2h5m7-12V6q0-2-2-2M8 3v3h6V3zM8 11h5m-5 4h2m7-2v8m-4-4h8" fill="none" stroke="#FFFFFF" stroke-width="1.9"/>
+</g>
+<g transform="translate(267 44) scale(0.9166666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M20 10A8 8 0 0 0 6 6L3.7 9M3.7 4v5H9M4 14a8 8 0 0 0 14 4l2.3-3m0 5v-5H15" fill="none" stroke="#FFFFFF" stroke-width="1.8"/>
+</g>
+<circle cx="326" cy="55" r="16" fill="#E5EFFF"/>
+<g transform="translate(316.5 44.5) scale(0.7916666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" fill="none" stroke="#144AA2" stroke-width="2"/>
+</g>
+<rect x="14" y="89" width="332" height="48" rx="13" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<g transform="translate(27.5 102.5) scale(0.875)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0M15.5 15.5 21 21" fill="none" stroke="#4D6483" stroke-width="1.8"/>
+</g>
+<text x="59" y="119" font-size="16" fill="#4D6483" font-weight="400" text-anchor="start">Поиск по клиенту</text>
+<rect x="13" y="164" width="334" height="116" rx="15" fill="#FFFFFF" stroke="#D9E5F6" stroke-width="1"/>
+<text x="29" y="193" font-size="15" fill="#1056CB" font-weight="700" text-anchor="start">№42</text>
+<rect x="81" y="176" width="74" height="23" rx="7" fill="#FFE9E8" stroke="none" stroke-width="1"/>
+<text x="118" y="192" font-size="12.5" fill="#B42D36" font-weight="600" text-anchor="middle">Срочно</text>
+<g transform="translate(228.5 179.5) scale(0.625)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18" fill="none" stroke="#4D6483" stroke-width="1.8"/>
+</g>
+<text x="329" y="192" font-size="13" fill="#4D6483" font-weight="500" text-anchor="end">21.12.2026</text>
+<text x="29" y="226" font-size="17" fill="#122849" font-weight="600" text-anchor="start">Не работает камера</text>
+<g transform="translate(317.5 213.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6" fill="none" stroke="#657C9B" stroke-width="2"/>
+</g>
+<g transform="translate(28.5 244.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V3h10v18m0-12h4v12M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5m-2 6v-3" fill="none" stroke="#657C9B" stroke-width="1.8"/>
+</g>
+<text x="53" y="258" font-size="14" fill="#4D6483" font-weight="400" text-anchor="start">Учебный центр «Север»</text>
+<rect x="13" y="291" width="334" height="116" rx="15" fill="#FFFFFF" stroke="#D9E5F6" stroke-width="1"/>
+<text x="29" y="320" font-size="15" fill="#1056CB" font-weight="700" text-anchor="start">№26</text>
+<rect x="81" y="303" width="115" height="23" rx="7" fill="#E6F0FF" stroke="none" stroke-width="1"/>
+<text x="138.5" y="319" font-size="12.5" fill="#154DAA" font-weight="600" text-anchor="middle">Обслуживание</text>
+<g transform="translate(228.5 306.5) scale(0.625)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18" fill="none" stroke="#4D6483" stroke-width="1.8"/>
+</g>
+<text x="329" y="319" font-size="13" fill="#4D6483" font-weight="500" text-anchor="end">21.12.2026</text>
+<text x="29" y="353" font-size="17" fill="#122849" font-weight="600" text-anchor="start">Проверить датчики</text>
+<g transform="translate(317.5 340.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6" fill="none" stroke="#657C9B" stroke-width="2"/>
+</g>
+<g transform="translate(28.5 371.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V3h10v18m0-12h4v12M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5m-2 6v-3" fill="none" stroke="#657C9B" stroke-width="1.8"/>
+</g>
+<text x="53" y="385" font-size="14" fill="#4D6483" font-weight="400" text-anchor="start">Мастерская «Исток»</text>
+<rect x="13" y="418" width="334" height="116" rx="15" fill="#FFFFFF" stroke="#D9E5F6" stroke-width="1"/>
+<text x="29" y="447" font-size="15" fill="#1056CB" font-weight="700" text-anchor="start">№58</text>
+<rect x="81" y="430" width="80" height="23" rx="7" fill="#E6F0FF" stroke="none" stroke-width="1"/>
+<text x="121" y="446" font-size="12.5" fill="#154DAA" font-weight="600" text-anchor="middle">Обычная</text>
+<g transform="translate(228.5 433.5) scale(0.625)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18" fill="none" stroke="#4D6483" stroke-width="1.8"/>
+</g>
+<text x="329" y="446" font-size="13" fill="#4D6483" font-weight="500" text-anchor="end">22.12.2026</text>
+<text x="29" y="480" font-size="17" fill="#122849" font-weight="600" text-anchor="start">Не печатает принтер</text>
+<g transform="translate(317.5 467.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6" fill="none" stroke="#657C9B" stroke-width="2"/>
+</g>
+<g transform="translate(28.5 498.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V3h10v18m0-12h4v12M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5m-2 6v-3" fill="none" stroke="#657C9B" stroke-width="1.8"/>
+</g>
+<text x="53" y="512" font-size="14" fill="#4D6483" font-weight="400" text-anchor="start">Библиотека «Спутник»</text>
+<rect x="13" y="545" width="334" height="116" rx="15" fill="#FFFFFF" stroke="#D9E5F6" stroke-width="1"/>
+<text x="29" y="574" font-size="15" fill="#1056CB" font-weight="700" text-anchor="start">№61</text>
+<rect x="81" y="557" width="80" height="23" rx="7" fill="#E6F0FF" stroke="none" stroke-width="1"/>
+<text x="121" y="573" font-size="12.5" fill="#154DAA" font-weight="600" text-anchor="middle">Обычная</text>
+<g transform="translate(228.5 560.5) scale(0.625)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18" fill="none" stroke="#4D6483" stroke-width="1.8"/>
+</g>
+<text x="329" y="573" font-size="13" fill="#4D6483" font-weight="500" text-anchor="end">22.12.2026</text>
+<text x="29" y="607" font-size="17" fill="#122849" font-weight="600" text-anchor="start">Настроить почту</text>
+<g transform="translate(317.5 594.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6" fill="none" stroke="#657C9B" stroke-width="2"/>
+</g>
+<g transform="translate(28.5 625.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V3h10v18m0-12h4v12M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5m-2 6v-3" fill="none" stroke="#657C9B" stroke-width="1.8"/>
+</g>
+<text x="53" y="639" font-size="14" fill="#4D6483" font-weight="400" text-anchor="start">Учебный центр «Север»</text>
+<rect x="0" y="673" width="360" height="79" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<path stroke-linecap="round" stroke-linejoin="round" d="M0 673L360 673" fill="none" stroke="#D9E5F6" stroke-width="1"/>
+<rect x="14" y="679" width="52" height="30" rx="15" fill="#DDEBFF" stroke="none" stroke-width="1"/>
+<g transform="translate(29 683) scale(0.9166666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M9 6h11M9 12h11M9 18h11M4 6h.4M4 12h.4M4 18h.4" fill="none" stroke="#1056CB" stroke-width="2.1"/>
+</g>
+<text x="40" y="724" font-size="11.2" fill="#1056CB" font-weight="700" text-anchor="middle">Назначены</text>
+<g transform="translate(99 683) scale(0.9166666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16q1 0 1 2v10H3V9q0-2 1-2M9 7V4h6v3M3 12h18m-10 0v2h2v-2" fill="none" stroke="#4D6483" stroke-width="1.7"/>
+</g>
+<text x="110" y="724" font-size="11.2" fill="#4D6483" font-weight="500" text-anchor="middle">В работе</text>
+<g transform="translate(169 683) scale(0.9166666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6" fill="none" stroke="#4D6483" stroke-width="1.7"/>
+</g>
+<text x="180" y="724" font-size="11.2" fill="#4D6483" font-weight="500" text-anchor="middle">Проверка</text>
+<g transform="translate(239 683) scale(0.9166666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 13 6 5h12l3 8v6H3zM3 13h5l2 3h4l2-3h5" fill="none" stroke="#4D6483" stroke-width="1.7"/>
+</g>
+<text x="250" y="724" font-size="11.2" fill="#4D6483" font-weight="500" text-anchor="middle">Входящие</text>
+<g transform="translate(309 683) scale(0.9166666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 10a9 9 0 1 1 2 8M3 4v6h6m3-3v6l3 2" fill="none" stroke="#4D6483" stroke-width="1.7"/>
+</g>
+<text x="320" y="724" font-size="11.2" fill="#4D6483" font-weight="500" text-anchor="middle">История</text>
+<rect x="121" y="741" width="118" height="4" rx="2" fill="#30415E" stroke="none" stroke-width="1"/>
+</g>
+</g>
+<g transform="translate(412 94)" >
+<rect x="-2" y="1" width="364" height="756" rx="26" fill="#BACFED" stroke="none" stroke-width="1"/>
+<rect x="-1" y="-1" width="362" height="754" rx="25" fill="#BDD2F2" stroke="none" stroke-width="1"/>
+<g clip-path="url(#screen)">
+<rect x="0" y="0" width="360" height="752" rx="0" fill="#F1F6FE" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="360" height="151" rx="0" fill="url(#top)" stroke="none" stroke-width="1"/>
+<text x="21" y="19" font-size="12" fill="#FFFFFF" font-weight="600" text-anchor="start">9:41</text>
+<path stroke-linecap="round" stroke-linejoin="round" d="M277 11q7-6 14 0m-12 3q5-4 10 0m-7 3q2-2 4 0" fill="none" stroke="#FFFFFF" stroke-width="1.7"/>
+<path stroke-linecap="round" stroke-linejoin="round" d="M297 18l12-11v11Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0"/>
+<rect x="316" y="9" width="19" height="9" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.2"/>
+<rect x="318" y="11" width="14" height="5" rx="1" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<rect x="336" y="11" width="2" height="5" rx="1" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="17" y="64" font-size="22" fill="#FFFFFF" font-weight="700" text-anchor="start">Назначены</text>
+<rect x="148" y="42" width="27" height="25" rx="13" fill="#376FC4" stroke="none" stroke-width="1"/>
+<text x="161.5" y="60" font-size="14" fill="#FFFFFF" font-weight="600" text-anchor="middle">4</text>
+<g transform="translate(218.5 43.5) scale(0.9583333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M6 4h10m-10 0a2 2 0 0 0-2 2v13q0 2 2 2h5m7-12V6q0-2-2-2M8 3v3h6V3zM8 11h5m-5 4h2m7-2v8m-4-4h8" fill="none" stroke="#FFFFFF" stroke-width="1.9"/>
+</g>
+<g transform="translate(267 44) scale(0.9166666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M20 10A8 8 0 0 0 6 6L3.7 9M3.7 4v5H9M4 14a8 8 0 0 0 14 4l2.3-3m0 5v-5H15" fill="none" stroke="#FFFFFF" stroke-width="1.8"/>
+</g>
+<circle cx="326" cy="55" r="16" fill="#E5EFFF"/>
+<g transform="translate(316.5 44.5) scale(0.7916666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" fill="none" stroke="#144AA2" stroke-width="2"/>
+</g>
+<rect x="14" y="89" width="332" height="48" rx="13" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<g transform="translate(27.5 102.5) scale(0.875)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0M15.5 15.5 21 21" fill="none" stroke="#1056CB" stroke-width="1.8"/>
+</g>
+<text x="59" y="119" font-size="16" fill="#122849" font-weight="400" text-anchor="start">Север</text>
+<path stroke-linecap="round" stroke-linejoin="round" d="M105 103L105 123" fill="none" stroke="#1056CB" stroke-width="1"/>
+<g transform="translate(312 103) scale(0.8333333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M6 18 18 6" fill="none" stroke="#4D6483" stroke-width="1.8"/>
+</g>
+<rect x="13" y="162" width="334" height="305" rx="14" fill="#FFFFFF" stroke="#D9E5F6" stroke-width="1"/>
+<rect x="26" y="182" width="35" height="35" rx="10" fill="#E6F0FF" stroke="none" stroke-width="1"/>
+<g transform="translate(33 188.5) scale(0.875)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V3h10v18m0-12h4v12M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5m-2 6v-3" fill="none" stroke="#1056CB" stroke-width="1.8"/>
+</g>
+<text x="73" y="194" font-size="15" fill="#122849" font-weight="600" text-anchor="start">Учебный центр «Север»</text>
+<text x="73" y="216" font-size="14" fill="#4D6483" font-weight="400" text-anchor="start">ул. Садовая, 8</text>
+<g transform="translate(316.5 190.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M18 16 8 6m0 8V6h8" fill="none" stroke="#657C9B" stroke-width="1.8"/>
+</g>
+<path stroke-linecap="round" stroke-linejoin="round" d="M64 238L331 238" fill="none" stroke="#D9E5F6" stroke-width="1"/>
+<rect x="26" y="258" width="35" height="35" rx="10" fill="#E6F0FF" stroke="none" stroke-width="1"/>
+<g transform="translate(33 264.5) scale(0.875)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V3h10v18m0-12h4v12M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5m-2 6v-3" fill="none" stroke="#1056CB" stroke-width="1.8"/>
+</g>
+<text x="73" y="270" font-size="15" fill="#122849" font-weight="600" text-anchor="start">Учебный центр «Север»</text>
+<text x="73" y="292" font-size="14" fill="#4D6483" font-weight="400" text-anchor="start">ул. Озёрная, 16</text>
+<g transform="translate(316.5 266.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M18 16 8 6m0 8V6h8" fill="none" stroke="#657C9B" stroke-width="1.8"/>
+</g>
+<path stroke-linecap="round" stroke-linejoin="round" d="M64 314L331 314" fill="none" stroke="#D9E5F6" stroke-width="1"/>
+<rect x="26" y="334" width="35" height="35" rx="10" fill="#E6F0FF" stroke="none" stroke-width="1"/>
+<g transform="translate(33 340.5) scale(0.875)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V3h10v18m0-12h4v12M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5m-2 6v-3" fill="none" stroke="#1056CB" stroke-width="1.8"/>
+</g>
+<text x="73" y="346" font-size="15" fill="#122849" font-weight="600" text-anchor="start">Северный ветер</text>
+<text x="73" y="368" font-size="14" fill="#4D6483" font-weight="400" text-anchor="start">проспект Мира, 12</text>
+<g transform="translate(316.5 342.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M18 16 8 6m0 8V6h8" fill="none" stroke="#657C9B" stroke-width="1.8"/>
+</g>
+<path stroke-linecap="round" stroke-linejoin="round" d="M64 390L331 390" fill="none" stroke="#D9E5F6" stroke-width="1"/>
+<rect x="26" y="410" width="35" height="35" rx="10" fill="#E6F0FF" stroke="none" stroke-width="1"/>
+<g transform="translate(33 416.5) scale(0.875)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V3h10v18m0-12h4v12M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5m-2 6v-3" fill="none" stroke="#1056CB" stroke-width="1.8"/>
+</g>
+<text x="73" y="422" font-size="15" fill="#122849" font-weight="600" text-anchor="start">Северная типография</text>
+<text x="73" y="444" font-size="14" fill="#4D6483" font-weight="400" text-anchor="start">ул. Полевая, 5</text>
+<g transform="translate(316.5 418.5) scale(0.7083333333333334)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M18 16 8 6m0 8V6h8" fill="none" stroke="#657C9B" stroke-width="1.8"/>
+</g>
+<rect x="0" y="501" width="360" height="251" rx="0" fill="#DFE8F6" stroke="none" stroke-width="1"/>
+<rect x="3.550000000000023" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="16.925000000000022" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">й</text>
+<rect x="33.200000000000024" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="46.57500000000002" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">ц</text>
+<rect x="62.85000000000002" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="76.22500000000002" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">у</text>
+<rect x="92.50000000000001" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="105.87500000000001" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">к</text>
+<rect x="122.15000000000002" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="135.525" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">е</text>
+<rect x="151.8" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="165.175" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">н</text>
+<rect x="181.45" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="194.825" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">г</text>
+<rect x="211.1" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="224.475" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">ш</text>
+<rect x="240.75" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="254.125" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">щ</text>
+<rect x="270.4" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="283.775" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">з</text>
+<rect x="300.05" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="313.425" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">х</text>
+<rect x="329.7" y="513" width="26.75" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="343.075" y="542" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">ъ</text>
+<rect x="4.349999999999977" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="18.99999999999998" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">ф</text>
+<rect x="36.54999999999998" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="51.19999999999998" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">ы</text>
+<rect x="68.74999999999999" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="83.39999999999998" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">в</text>
+<rect x="100.94999999999999" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="115.6" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">а</text>
+<rect x="133.14999999999998" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="147.79999999999998" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">п</text>
+<rect x="165.34999999999997" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="179.99999999999997" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">р</text>
+<rect x="197.54999999999998" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="212.2" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">о</text>
+<rect x="229.75" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="244.4" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">л</text>
+<rect x="261.95" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="276.6" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">д</text>
+<rect x="294.15" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="308.8" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">ж</text>
+<rect x="326.34999999999997" y="566" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="341" y="595" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">э</text>
+<rect x="4.349999999999977" y="619" width="29.300000000000004" height="45" rx="6" fill="#C4D6EF" stroke="none" stroke-width="1"/>
+<text x="18.99999999999998" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">↑</text>
+<rect x="36.54999999999998" y="619" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="51.19999999999998" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">я</text>
+<rect x="68.74999999999999" y="619" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="83.39999999999998" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">ч</text>
+<rect x="100.94999999999999" y="619" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="115.6" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">с</text>
+<rect x="133.14999999999998" y="619" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="147.79999999999998" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">м</text>
+<rect x="165.34999999999997" y="619" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="179.99999999999997" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">и</text>
+<rect x="197.54999999999998" y="619" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="212.2" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">т</text>
+<rect x="229.75" y="619" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="244.4" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">ь</text>
+<rect x="261.95" y="619" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="276.6" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">б</text>
+<rect x="294.15" y="619" width="29.300000000000004" height="45" rx="6" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="308.8" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">ю</text>
+<rect x="326.34999999999997" y="619" width="29.300000000000004" height="45" rx="6" fill="#C4D6EF" stroke="none" stroke-width="1"/>
+<text x="341" y="648" font-size="17" fill="#122849" font-weight="400" text-anchor="middle">⌫</text>
+<rect x="4" y="672" width="62" height="43" rx="8" fill="#C7D9F0" stroke="none" stroke-width="1"/>
+<text x="35" y="699" font-size="14" fill="#4D6483" font-weight="500" text-anchor="middle">?123</text>
+<rect x="70" y="672" width="35" height="43" rx="8" fill="#C7D9F0" stroke="none" stroke-width="1"/>
+<text x="87.5" y="699" font-size="14" fill="#4D6483" font-weight="500" text-anchor="middle">,</text>
+<rect x="109" y="672" width="140" height="43" rx="8" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="179" y="699" font-size="14" fill="#4D6483" font-weight="500" text-anchor="middle">Русский</text>
+<rect x="253" y="672" width="35" height="43" rx="8" fill="#C7D9F0" stroke="none" stroke-width="1"/>
+<text x="270.5" y="699" font-size="14" fill="#4D6483" font-weight="500" text-anchor="middle">.</text>
+<rect x="292" y="672" width="64" height="43" rx="8" fill="#1056CB" stroke="none" stroke-width="1"/>
+<text x="324" y="699" font-size="14" fill="#4D6483" font-weight="500" text-anchor="middle"></text>
+<g transform="translate(313.5 682.5) scale(0.875)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0M15.5 15.5 21 21" fill="none" stroke="#FFFFFF" stroke-width="1.8"/>
+</g>
+<rect x="121" y="741" width="118" height="4" rx="2" fill="#30415E" stroke="none" stroke-width="1"/>
+</g>
+</g>
+<g transform="translate(798 94)" >
+<rect x="-2" y="1" width="364" height="756" rx="26" fill="#BACFED" stroke="none" stroke-width="1"/>
+<rect x="-1" y="-1" width="362" height="754" rx="25" fill="#BDD2F2" stroke="none" stroke-width="1"/>
+<g clip-path="url(#screen)">
+<rect x="0" y="0" width="360" height="752" rx="0" fill="#F1F6FE" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="360" height="125" rx="0" fill="url(#top)" stroke="none" stroke-width="1"/>
+<text x="21" y="19" font-size="12" fill="#FFFFFF" font-weight="600" text-anchor="start">9:41</text>
+<path stroke-linecap="round" stroke-linejoin="round" d="M277 11q7-6 14 0m-12 3q5-4 10 0m-7 3q2-2 4 0" fill="none" stroke="#FFFFFF" stroke-width="1.7"/>
+<path stroke-linecap="round" stroke-linejoin="round" d="M297 18l12-11v11Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="0"/>
+<rect x="316" y="9" width="19" height="9" rx="2" fill="none" stroke="#FFFFFF" stroke-width="1.2"/>
+<rect x="318" y="11" width="14" height="5" rx="1" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<rect x="336" y="11" width="2" height="5" rx="1" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<g transform="translate(14 43) scale(1)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M21 12H4m7-7-7 7 7 7" fill="none" stroke="#FFFFFF" stroke-width="1.8"/>
+</g>
+<text x="52" y="63" font-size="22" fill="#FFFFFF" font-weight="700" text-anchor="start">Заявка №42</text>
+<g transform="translate(275 44) scale(0.9166666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M20 10A8 8 0 0 0 6 6L3.7 9M3.7 4v5H9M4 14a8 8 0 0 0 14 4l2.3-3m0 5v-5H15" fill="none" stroke="#FFFFFF" stroke-width="1.8"/>
+</g>
+<circle cx="334" cy="49" r="1.85" fill="#FFFFFF"/>
+<circle cx="334" cy="55" r="1.85" fill="#FFFFFF"/>
+<circle cx="334" cy="61" r="1.85" fill="#FFFFFF"/>
+<text x="50" y="107" font-size="14" fill="#FFFFFF" font-weight="700" text-anchor="middle">Заявка</text>
+<text x="176" y="107" font-size="14" fill="#DDEBFF" font-weight="500" text-anchor="middle">Комментарии</text>
+<text x="306" y="107" font-size="14" fill="#DDEBFF" font-weight="500" text-anchor="middle">Статусы</text>
+<rect x="14" y="121" width="74" height="4" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<rect x="13" y="138" width="334" height="111" rx="15" fill="#FFFFFF" stroke="#D9E5F6" stroke-width="1"/>
+<rect x="29" y="152" width="74" height="23" rx="7" fill="#FFE9E8" stroke="none" stroke-width="1"/>
+<text x="66" y="168" font-size="12.5" fill="#B42D36" font-weight="600" text-anchor="middle">Срочно</text>
+<text x="330" y="169" font-size="14" fill="#4D6483" font-weight="500" text-anchor="end">21.12.2026</text>
+<text x="29" y="203" font-size="20" fill="#122849" font-weight="700" text-anchor="start">Не работает камера</text>
+<circle cx="34" cy="226" r="4" fill="#1056CB"/>
+<text x="46" y="231" font-size="14" fill="#1056CB" font-weight="600" text-anchor="start">Назначена</text>
+<rect x="13" y="261" width="334" height="266" rx="15" fill="#FFFFFF" stroke="#D9E5F6" stroke-width="1"/>
+<g transform="translate(27.5 273.5) scale(0.7916666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V3h10v18m0-12h4v12M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5m-2 6v-3" fill="none" stroke="#1056CB" stroke-width="1.8"/>
+</g>
+<text x="57" y="286" font-size="13" fill="#4D6483" font-weight="500" text-anchor="start">Клиент</text>
+<text x="57" y="308" font-size="15.5" fill="#122849" font-weight="500" text-anchor="start">Учебный центр «Север»</text>
+<g transform="translate(27.5 329.5) scale(0.7916666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0" fill="none" stroke="#1056CB" stroke-width="1.8"/>
+</g>
+<text x="57" y="342" font-size="13" fill="#4D6483" font-weight="500" text-anchor="start">Адрес организации</text>
+<text x="57" y="364" font-size="15.5" fill="#122849" font-weight="500" text-anchor="start">ул. Садовая, 8</text>
+<rect x="24" y="381" width="312" height="77" rx="11" fill="#E6F0FF" stroke="none" stroke-width="1"/>
+<g transform="translate(30.5 391.5) scale(0.7916666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v13H9l-5 4zM8 8h8m-8 4h6" fill="none" stroke="#1056CB" stroke-width="1.8"/>
+</g>
+<text x="57" y="405" font-size="13" fill="#1056CB" font-weight="600" text-anchor="start">Комментарий к назначению</text>
+<text x="57" y="426" font-size="15" fill="#122849" font-weight="500" text-anchor="start">Выезд на ул. Лесную, 24.</text>
+<text x="57" y="446" font-size="15" fill="#122849" font-weight="500" text-anchor="start">Вход со двора.</text>
+<g transform="translate(27.5 470.5) scale(0.7916666666666666)">
+<path stroke-linecap="round" stroke-linejoin="round" d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" fill="none" stroke="#1056CB" stroke-width="1.8"/>
+</g>
+<text x="57" y="483" font-size="13" fill="#4D6483" font-weight="500" text-anchor="start">Контакт</text>
+<text x="57" y="505" font-size="15.5" fill="#122849" font-weight="500" text-anchor="start">Анна Крылова</text>
+<rect x="13" y="539" width="334" height="123" rx="15" fill="#FFFFFF" stroke="#D9E5F6" stroke-width="1"/>
+<text x="29" y="565" font-size="13" fill="#4D6483" font-weight="400" text-anchor="start">Отдел</text>
+<text x="29" y="587" font-size="15" fill="#122849" font-weight="500" text-anchor="start">Техническая поддержка</text>
+<path stroke-linecap="round" stroke-linejoin="round" d="M29 599L331 599" fill="none" stroke="#D9E5F6" stroke-width="1"/>
+<text x="29" y="622" font-size="13" fill="#4D6483" font-weight="400" text-anchor="start">Исполнитель</text>
+<text x="29" y="645" font-size="15" fill="#122849" font-weight="500" text-anchor="start">Алексей Ветров</text>
+<rect x="0" y="672" width="360" height="80" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<path stroke-linecap="round" stroke-linejoin="round" d="M0 672L360 672" fill="none" stroke="#D9E5F6" stroke-width="1"/>
+<rect x="15" y="681" width="330" height="48" rx="13" fill="#1056CB" stroke="none" stroke-width="1"/>
+<text x="180" y="711" font-size="16" fill="#FFFFFF" font-weight="600" text-anchor="middle">Взять в работу</text>
+<rect x="121" y="741" width="118" height="4" rx="2" fill="#30415E" stroke="none" stroke-width="1"/>
+</g>
+</g>
+</svg>
