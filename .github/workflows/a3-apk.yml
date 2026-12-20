@@ -1,0 +1,35 @@
+name: Простые заявки · APK для проверки A3
+
+on:
+  push:
+    branches: [ci/a3-apk]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Получить исходный коммит A3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b # v7.0.1
+        with:
+          ref: 36d1d291df1d6ac2b7509c6f8d4d89db24b16215
+          persist-credentials: false
+      - name: Собрать debug APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon assembleDebug
+      - name: Проверить подпись и записать SHA-256
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Prostye-zayavki-A3.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Prostye-zayavki-A3.apk
+          sha256sum Prostye-zayavki-A3.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Сохранить APK для скачивания
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Prostye-zayavki-A3.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
