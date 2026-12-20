@@ -58,8 +58,6 @@ jobs:
           sudo chmod g+rw /dev/kvm
           test -w /dev/kvm
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
-      - name: Подготовить инструментацию до запуска эмулятора
-        run: ./gradlew assembleDebug assembleDebugAndroidTest
       - name: Проверить приложение на Android 11
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -77,7 +75,7 @@ jobs:
           script: |
             adb shell input keyevent 82
             echo "::notice::Android 11 booted"
-            ./gradlew connectedDebugAndroidTest
+            ./gradlew --no-daemon connectedDebugAndroidTest
       - name: Сводка проверок устройства
         if: always()
         run: |
