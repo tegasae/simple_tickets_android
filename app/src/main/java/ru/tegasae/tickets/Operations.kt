@@ -4,14 +4,16 @@ import java.time.*
 import java.util.UUID
 import kotlinx.serialization.json.*
 
+internal class LookupFailed(val reason: String) : Exception()
+internal class Rejected : Exception()
 internal class Obsolete : Exception()
 internal class Uncertain : Exception()
 internal class Changed : Exception()
 internal class NoDepartment : Exception()
 internal class Partial(val failure: Exception) : Exception()
 
-internal fun Session.actor(local: Boolean): Actor {
-    val dept = if (allowed(ADMIN)) directory {
+internal fun Session.actor(local: Boolean, departmentRequired: Boolean = true): Actor {
+    val dept = if (departmentRequired && allowed(ADMIN)) directory {
         decoded {
             val profile = read("/admin/admins/$employee", ADMIN).jsonObject
             checkData(profile.number("employee_id") == employee && profile.flag("enabled"))
@@ -35,31 +37,50 @@ internal fun Session.choices(kind: Catalog, client: Long = 0, enabledOnly: Boole
         if (contacts && row.number("client_id") != client || enabledOnly && !row.flag("enabled")) null
         else Choice(row.number(kind.key), if (kind.key == "employee_id")
             (row.string("first_name") + " " + row.string("last_name")).trim() else row.string("name"),
-            if (kind == Catalog.STAFF) row.number("department_id") else 0)
+            if (kind == Catalog.STAFF) row.number("department_id") else 0, row.flag("enabled"))
     }.also { rows -> checkData(rows.all { it.id > 0 } && rows.distinctBy { it.id }.size == rows.size) }
 }
 
 private const val ROOT = "/admin/tickets/"
-private fun Session.history(client: Long): List<Ticket> = buildList {
+internal fun Session.choice(kind: Catalog, id: Long): Choice = decoded {
+    val row = try {
+        read("/admin/${kind.path}/$id", kind.right).jsonObject
+    } catch (e: Forbidden) {
+        if (!allowed(VIEW)) throw e
+        throw LookupFailed("Доступ к справочнику запрещён.")
+    } catch (e: HttpFailure) {
+        if (e.status != 404) throw e
+        throw LookupFailed("Запись в справочнике не найдена.")
+    }
+    checkData(row.number(kind.key) == id)
+    if (kind == Catalog.STAFF) Choice(id, (row.string("first_name") + " " + row.string("last_name")).trim(),
+        row.number("department_id"), row.flag("enabled"))
+    else Choice(id, row.string("name"), enabled = row.flag("enabled"))
+}
+
+private fun Session.history(client: Long, who: Actor, progress: (List<Ticket>) -> Unit): List<Ticket> = buildList {
     var cursor = 0L
     while (true) {
         val page = read("${ROOT}by-client/$client/page?limit=30&after_ticket_id=$cursor").jsonObject
         val rows = page.getValue("items").jsonArray.map { it.jsonObject.parseTicket() }
-        checkData(rows.all { it.client == client && it.id > cursor })
+        checkData(rows.all { it.client == client && it.id > cursor } && rows.zipWithNext().all { (a,b) -> a.id < b.id })
         addAll(rows)
         if (page.getValue("next_after_ticket_id") == JsonNull) break
         val next = page.number("next_after_ticket_id")
-        checkData(next > cursor && rows.any { it.id == next })
+        checkData(next > cursor && rows.lastOrNull()?.id == next)
         cursor = next
+        val allowed = filter { who.sees(it, Board.HISTORY) }
+        if (allowed.isNotEmpty() && rows.any { who.sees(it, Board.HISTORY) })
+            progress(allowed.sortedByDescending { it.finished ?: it.created })
     }
 }
 
-internal fun Session.board(who: Actor, board: Board, client: Long): Session.Queue = decoded {
+internal fun Session.board(who: Actor, board: Board, client: Long, progress: (List<Ticket>) -> Unit = {}): Session.Queue = decoded {
     var incomplete = false
     val all = when {
         board == Board.HISTORY -> {
             if (who.department == 0L || !allowed(ADMIN)) throw NoDepartment()
-            if (client > 0) history(client)
+            if (client > 0) history(client, who, progress)
             else read("${ROOT}by-department/${who.department}").jsonArray.map { it.jsonObject.parseTicket() }
         }
         board == Board.INBOX || board == Board.REVIEW && who.reports.isNotEmpty() ->
@@ -132,8 +153,10 @@ internal data class Command(
     }
 
     private fun matchesState(t: Ticket, employee: Long): Boolean = when (action) {
-        Action.NEW -> t.events.first().actor == employee && t.title == title.trim() && t.client == client && t.owner == 0L && (t.code in initialStates || t.code == "accepted")
-        Action.NOTE -> t.comments.any { it.actor == employee && it.text == text.trim() && it !in ticket!!.comments }
+        Action.NEW -> t.events.all { it.actor == employee } && t.title == title.trim() &&
+            t.client == client && t.owner == 0L && t.events.map { it.code } in
+            listOf(listOf("created"), listOf("created", "accepted"))
+        Action.NOTE -> t.comments.any { it.actor == employee && it.text == text.trim() && ticket!!.comments.none { old -> old.id == it.id } }
         Action.ACCEPTED -> t.code == "accepted" && t.owner == 0L
         Action.GIVE, Action.REPLACE -> t.code == "assigned" && t.owner == executor && t.department == team
         Action.TEAM -> t.department == team
@@ -144,35 +167,37 @@ internal data class Command(
     }
 }
 
-private fun Session.commit(command: Command): Ticket {
+private fun Session.commit(command: Command, expected: Long): Ticket {
     val path = ROOT + (command.ticket?.let { "${it.id}/${command.action.path}" } ?: "")
-    val response = write(path, command.payload(), command.key)
+    val response = write(path, command.payload(), command.key, expected)
     return try {
-        response.parseTicket(command.ticket?.id).also { checkData(command.matches(it, employee)) }
+        response.parseTicket(command.ticket?.id).also { checkData(command.matches(it, employee)); ActionTrace.current.get()?.confirmed() }
     } catch (_: Exception) { throw Uncertain() }
 }
 
 internal fun Session.submit(cmd: Command, local: Boolean): Ticket {
+    ActionTrace.current.get()?.stage = ActionTrace.Stage.CHECK
     updateRights()
+    val expected = revision
     val old = cmd.ticket
     if (old == null) {
         val who = Actor(employee, grants)
         if (cmd.action != Action.NEW || !who.canCreate || CLIENT !in who ||
             cmd.remote && RECOMMEND !in who || cmd.contact > 0 && USER !in who ||
             cmd.team > 0 && DEPT !in who) throw Changed()
-        return commit(cmd)
+        return commit(cmd, expected)
     }
     val current = ticket(old.id)
-    val who = actor(local)
+    val who = actor(local, cmd.action == Action.CONFIRM)
     if (current.copy(seconds = old.seconds) != old || cmd.action !in who.actions(current) ||
         cmd.action == Action.RESUME && WORK !in who && !cmd.remote) throw Changed()
     if (cmd.action == Action.GIVE || cmd.action == Action.REPLACE) {
         if (cmd.team <= 0 || !who.canPick(current, cmd.executor) ||
-            choices(Catalog.STAFF).none { it.department == cmd.team && it.id == cmd.executor }) throw Changed()
+            !choice(Catalog.STAFF, cmd.executor).let { it.enabled && it.department == cmd.team }) throw Changed()
         if (cmd.team != old.department) {
             if (cmd.action != Action.GIVE || OP !in grants || DEPT !in grants ||
-                choices(Catalog.TEAMS).none { it.id == cmd.team }) throw Changed()
-            val saved = commit(Command(Action.TEAM, old, team = cmd.team))
+                !choice(Catalog.TEAMS, cmd.team).enabled) throw Changed()
+            val saved = commit(Command(Action.TEAM, old, team = cmd.team), expected)
             try {
                 if (saved.copy(department = old.department, seconds = old.seconds) != old) throw Changed()
                 return submit(cmd.copy(ticket = saved), local)
@@ -180,5 +205,5 @@ internal fun Session.submit(cmd: Command, local: Boolean): Ticket {
         }
     }
     if (grants != who.rights) throw Changed()
-    return commit(cmd)
+    return commit(cmd, expected)
 }

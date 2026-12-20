@@ -128,16 +128,21 @@ private fun Tickets(reader: Reader, leave: () -> Unit) {
 @Composable
 private fun Workspace(page: Page, reader: Reader) {
     var panel by remember { mutableStateOf("") }
-    var command by remember { mutableStateOf(if (page.loading || page.error.isNotEmpty()) null else reader.draft?.a) }
+    var command by remember(page.loading) { mutableStateOf(if (page.loading || page.error.isNotEmpty()) null else reader.draft?.a) }
     val back = { panel = "" }
     val t = page.rows.singleOrNull()?.takeIf { page.detailId != null }
-    val acts = t?.let { page.actor.actions(it) }.orEmpty()
+    val uncertain = page.outcome == Outcome.UNKNOWN
+    val acts = t?.takeUnless { uncertain }?.let { page.actor.actions(it) }.orEmpty()
+    var hasSearchFocus by remember { mutableStateOf(false) }
+    val searching = hasSearchFocus && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val input = remember(command) { ClientInput() }
     val labels = listOf("Заявка", "Комментарии", "Статусы")
     var tab by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     val narrow = compact
     when {
-        command != null -> CommandForm(requireNotNull(command), t, reader, page) { reader.draft = null; command = null }
+        page.checking -> Notice("Перепроверяем доступ…")
+        command != null -> CommandForm(requireNotNull(command), t, reader, page, input) { reader.draft = null; command = null }
         panel == "user" -> Sheet("Сотрудник №${page.actor.id}", back) {
             Text(reader.book.selected.name)
             if (reader.book.selected.local) Notice("Учебные данные. Изменения хранятся до остановки процесса.")
@@ -146,15 +151,30 @@ private fun Workspace(page: Page, reader: Reader) {
             OutlinedButton({ reader.open(id.toLong(), true) }, action, enabled = (id.toLongOrNull() ?: 0) > 0) {
                 Text("Открыть по номеру")
             }
+            var enabled by remember { mutableStateOf(reader.diagnostic) }
+            var copied by remember { mutableStateOf(false) }
+            Toggle("Диагностика последнего действия", enabled) {
+                reader.diagnostics(it)
+                enabled = it
+                copied = false
+            }
+            if (enabled) {
+                Text("Только в памяти до выхода. Ничего не отправляется автоматически.")
+                val summary = reader.summary()
+                if (summary.isNotBlank()) {
+                    Text(summary)
+                    val clipboard = androidx.compose.ui.platform.LocalContext.current
+                        .getSystemService(android.content.ClipboardManager::class.java)
+                    OutlinedButton({
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Диагностика", reader.summary()))
+                        copied = true
+                    }, action) { Text(if (copied) "Сводка скопирована" else "Копировать сводку") }
+                }
+            }
             Button({ reader.logout() }, action) { Text("Выйти") }
         }
-        panel == "filter" -> Sheet("Поиск по клиенту", back) {
-            OutlinedButton({ reader.filter(null) }, action) { Text("Все клиенты") }
-            Directory(reader, page, Catalog.CLIENTS, onPick = reader::filter)
-        }
         panel == "lists" -> Sheet("Списки", back) {
-            Board.entries.forEach { b -> OutlinedButton({ reader.switch(b) }, action) { Text(b.title) } }
-            if (page.actor.canCreate) Button({ command = Action.NEW }, action) { Text("＋ Принять заявку") }
+            Board.entries.forEach { b -> OutlinedButton({ reader.switch(b); back() }, action) { Text(b.title) } }
         }
         panel == "tabs" -> Sheet("Карточка", back) {
             labels.forEachIndexed { index, label ->
@@ -162,7 +182,7 @@ private fun Workspace(page: Page, reader: Reader) {
             }
         }
         else -> Column(Modifier.fillMaxSize()) {
-            Surface {
+            if (!searching) Surface {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (page.detailId != null) IconButton(reader::back, enabled = !page.writing) {
                         Icon(painterResource(R.drawable.ic_back), "К списку")
@@ -170,13 +190,13 @@ private fun Workspace(page: Page, reader: Reader) {
                     Text(page.detailId?.let { "№$it" } ?: if (narrow) page.board.short else page.board.title,
                         Modifier.weight(1f).padding(start = 6.dp).semantics { heading() },
                         style = if (narrow) type.titleSmall else type.titleLarge, fontWeight = FontWeight.Bold)
-                    if (page.detailId == null && !page.loading && page.error.isEmpty()) Text("${page.rows.size}",
+                    if (page.detailId == null && !page.loading && page.error.isEmpty()) Text((if (page.partial) "≥" else "") + page.rows.size,
                         Modifier.background(colors.secondaryContainer, RoundedCornerShape(20.dp)).padding(6.dp),
                         style = type.labelLarge, color = colors.onSecondaryContainer)
                     IconButton(reader::refresh, enabled = !page.writing) {
                         Icon(painterResource(R.drawable.ic_refresh), "Обновить")
                     }
-                    if (page.detailId == null) IconButton({ panel = "user" }, enabled = !page.writing) {
+                    if (page.detailId == null || reader.diagnostic) IconButton({ panel = "user" }, enabled = !page.writing) {
                         Text("Я", Modifier.semantics { contentDescription = "Профиль" }.background(colors.primaryContainer, RoundedCornerShape(24.dp)).padding(8.dp),
                             color = colors.onPrimaryContainer, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
@@ -192,23 +212,16 @@ private fun Workspace(page: Page, reader: Reader) {
                 }
             }
             if (page.detailId == null && !page.writing) {
-                Row(inset.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (narrow) TextButton({ panel = "lists" }) { Text("Списки") }
-                    TextButton({ panel = "filter" }, Modifier.weight(1f), enabled = !page.loading,
-                        colors = ButtonDefaults.textButtonColors(containerColor = colors.surfaceVariant),
-                        shape = RoundedCornerShape(14.dp)) {
-                        Icon(painterResource(R.drawable.ic_search), null)
-                        Text(page.filter?.name ?: if (narrow) "Клиент" else "Поиск по клиенту",
-                            Modifier.padding(start = 8.dp), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (narrow && !searching) TextButton({ panel = "lists" }, inset) { Text("Списки") }
+                if (!page.loading && page.error.isEmpty()) {
+                    Box(inset) {
+                        ClientSearch(reader, page, page.filter, input, focusChanged = { hasSearchFocus = it }, pick = reader::filter)
                     }
-                    if (!narrow && page.filter != null) IconButton({ reader.filter(null) }) {
-                        Text("×", Modifier.semantics { contentDescription = "Снять фильтр" })
-                    }
-
                 }
             }
-            if (narrow && page.filter != null && page.detailId == null)
-                TextButton({ reader.filter(null) }, inset) { Text("× " + page.filter.name, maxLines = 1) }
+            if (uncertain && !page.loading && page.error.isBlank()) {
+                TextButton(reader::reconciled, action) { Text("Я сверил данные") }
+            }
             if (t != null) {
                 if (narrow) TextButton({ panel = "tabs" }, Modifier.fillMaxWidth()) { Text(labels[tab] + " ▾") }
                 else Row(Modifier.fillMaxWidth()) {
@@ -223,25 +236,29 @@ private fun Workspace(page: Page, reader: Reader) {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    page.loading -> Column(inset.align(Alignment.Center)) {
+                    page.loading -> Column(inset.align(Alignment.Center).verticalScroll(rememberScrollState())) {
+                        Notice(page.message)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                         Text(if (page.writing) "Сохраняем…" else "Обновляем…")
                     }
                     page.error.isNotEmpty() -> Column(inset.verticalScroll(rememberScrollState())) {
                         Notice(page.message); Notice(page.error)
-                        Button(reader::refresh, action) { Text("Повторить") }
+                        Button(reader::refresh, action) { Text(page.outcome?.retry ?: "Повторить") }
                     }
                     t != null -> key(tab) { Detail(page, t, tab, acts) { command = it } }
                     else -> Queue(page, reader)
                 }
             }
-            if (!narrow && page.detailId == null && !page.writing) Surface {
+            if (tab == 0 && Action.START in acts) {
+                Button({ command = Action.START }, inset.then(action)) { Text(Action.START.label) }
+            }
+            if (!searching && page.detailId == null && !page.writing) Surface {
                 Column {
-                    if (page.actor.canCreate) Button({ command = Action.NEW }, inset.padding(top = 8.dp).then(action),
+                    if (page.actor.canCreate && !uncertain) Button({ command = Action.NEW }, inset.padding(top = 8.dp).then(action),
                         shape = RoundedCornerShape(14.dp)) { Text("＋ Принять заявку") }
                     val icons = listOf(R.drawable.ic_list, R.drawable.ic_work, R.drawable.ic_check,
                         R.drawable.ic_inbox, R.drawable.ic_history)
-                    Row {
+                    if (!narrow) Row {
                         Board.entries.forEach { b ->
                             val on = page.board == b
                             Column(Modifier.weight(1f).clickable { reader.switch(b) }.semantics(mergeDescendants = true) {
@@ -286,12 +303,13 @@ private fun Queue(page: Page, reader: Reader) {
     if (page.rows.isEmpty()) {
         Column(inset.verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
             Notice(page.message)
-            Text(if (page.filter != null) "У этого клиента здесь нет заявок" else "Список пуст")
+            if (page.partial) Notice(page.readIssue.ifEmpty { "Продолжаем поиск в истории…" })
+            else Text(if (page.filter != null) "У этого клиента здесь нет заявок" else "Список пуст")
         }
         return
     }
     val scroll = remember { androidx.compose.foundation.lazy.LazyListState(reader.restoredIndex, reader.restoredOffset) }
-    LaunchedEffect(scroll) {
+    LaunchedEffect(scroll, page.rows) {
         val target = page.rows.indexOfFirst { it.id == reader.focus }
         if (target >= 0) {
             snapshotFlow { scroll.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
@@ -301,11 +319,13 @@ private fun Queue(page: Page, reader: Reader) {
             reader.visible(page.generation, indices.mapNotNull { page.rows.getOrNull(it)?.client })
         }
     }
-    LaunchedEffect(scroll) {
+    LaunchedEffect(scroll, page.rows) {
+        if (page.partial) return@LaunchedEffect
         snapshotFlow { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset }
             .collect { (index, pixels) -> reader.position(page.rows[index].id, index, pixels) }
     }
     Column(inset) {
+        if (page.partial) Notice(page.readIssue.ifEmpty { "Загружена часть истории. Продолжаем поиск…" })
         if (page.message.isNotEmpty()) Box(Modifier.weight(0.32f, false).verticalScroll(rememberScrollState())) {
             Notice(page.message)
         }
@@ -359,34 +379,39 @@ private fun Detail(p: Page, t: Ticket, tab: Int, acts: Set<Action>, onAction: (A
     Column(inset.verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Notice(p.message)
+        Notice(p.readIssue)
         if (tab == 0) {
             Panel {
                 Header(t)
                 Text(t.state, color = colors.primary, fontWeight = FontWeight.Bold)
-                Text(t.description)
-                if (t.recommended) Text("Рекомендована удалённая работа")
-                if (t.code == "ready_for_review" || t.closed) Field("Результат", t.result)
-                Field("Учтено", "${t.seconds / 3600} ч ${t.seconds / 60 % 60} мин ${t.seconds % 60} с")
             }
             val client = p.companies[t.client]
             Panel {
-                Field("Клиент", client?.name ?: if (p.clientAccess) "Справочник недоступен" else "Нет доступа к организации")
-                Field("Отдел", p.department(t.department))
-                Field("Исполнитель", p.person(if (t.closed) t.lastOwner else t.owner))
-                Field("Создана", t.created.local())
-                t.finished?.let { Field("Завершена", it.local()) }
-            }
-            Panel {
+                Field("Клиент", client?.name ?: when {
+                    !p.clientAccess -> "Нет доступа к организации"
+                    p.resolving -> "Загружаем…"
+                    else -> "Справочник недоступен"
+                })
                 Field("Адрес организации", client?.address.orEmpty())
                 Field("Комментарий к назначению", t.instructions.ifBlank { "Комментарий не добавлен" })
                 Field("Контакт", when {
                     t.contact == 0L -> "Не указан"
                     !p.contactAccess -> "Нет доступа к контакту"
-                    else -> p.contact?.name ?: "Контакт недоступен"
+                    else -> p.contact?.name ?: if (p.resolving) "Загружаем…" else "Контакт недоступен"
                 })
                 p.contact?.let { Field("Телефон", it.phone) }
             }
-            for (act in acts - setOf(Action.NOTE, Action.REPLACE)) {
+            Panel {
+                Text(t.description)
+                if (t.recommended) Text("Рекомендована удалённая работа")
+                if (t.code == "ready_for_review" || t.closed) Field("Результат", t.result)
+                Field("Учтено", "${t.seconds / 3600} ч ${t.seconds / 60 % 60} мин ${t.seconds % 60} с")
+                Field("Отдел", p.department(t.department))
+                Field("Исполнитель", p.person(if (t.closed) t.lastOwner else t.owner))
+                Field("Создана", t.created.local())
+                t.finished?.let { Field("Завершена", it.local()) }
+            }
+            for (act in acts - setOf(Action.NOTE, Action.REPLACE, Action.START)) {
                 Button({ onAction(act) }, action) { Text(act.label) }
             }
         } else {

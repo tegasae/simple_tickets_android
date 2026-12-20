@@ -34,6 +34,44 @@ class LocalScreenTest : ScreenCases() {
         }
     }
 
+    @Test fun clientInputAndSelection() {
+        enter("7")
+        waitFor("№42  ·  Срочно")
+        val field = ui.onNodeWithTag("client-search")
+        field.performClick()
+        val north = "Учебный центр «Север» · №1"
+        ui.onNodeWithText(north).assertDoesNotExist()
+        field.performTextInput("Ю")
+        field.performTextReplacement("   СеВ   ")
+        waitFor(north)
+        ui.onNodeWithText("Учебный центр «Юг» · №2").assertDoesNotExist()
+        field.performTextClearance()
+        ui.onNodeWithText(north).assertDoesNotExist()
+        field.performTextInput("1")
+        waitFor(north)
+        ui.onNodeWithText(north).performClick()
+        waitFor("№42  ·  Срочно")
+        ui.onNodeWithContentDescription("Снять фильтр").performClick()
+        waitFor("№42  ·  Срочно")
+        ui.onNodeWithContentDescription("Снять фильтр").assertDoesNotExist()
+        ui.onNodeWithText("＋ Принять заявку").performClick()
+        field.performTextInput("Север")
+        ui.onNodeWithTag("submit").performScrollTo().performClick()
+        waitFor("Выберите клиента")
+        waitFor(north)
+        field.performScrollTo()
+        ui.onNodeWithText(north).performScrollTo().assertIsDisplayed().performClick()
+        ui.onNodeWithText("Тема").performTextInput("Старый текст")
+        ui.onNodeWithText("Выбрать контакт").performScrollTo().performClick()
+        val person = "Дежурный филиала · №12"
+        waitFor(person)
+        ui.onNodeWithText(person).performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Сменить клиента").performScrollTo().performClick()
+        ui.onNodeWithText("Сменить").performClick()
+        ui.onNodeWithText("Старый текст").assertDoesNotExist()
+        ui.onNodeWithText("Дежурный филиала").assertDoesNotExist()
+    }
+
     @Test fun largeTextAndLandscape() {
         RuntimeEnvironment.setFontScale(1.8f)
         ui.activityRule.scenario.recreate()

@@ -60,13 +60,13 @@ internal class Draft(val a: Action, val t: Ticket?, val actor: Actor, p: Page, f
 }
 
 @Composable
-internal fun CommandForm(a: Action, t: Ticket?, reader: Reader, p: Page, back: () -> Unit) {
+internal fun CommandForm(a: Action, t: Ticket?, reader: Reader, p: Page, input: ClientInput, back: () -> Unit) {
     val fixed = a == Action.DISTANT || a == Action.RESUME && WORK !in p.actor
     val draft = remember { reader.draft ?: Draft(a, t, p.actor, p, fixed) }
     SideEffect { reader.draft = draft }
     with(draft) {
         var pick by remember { mutableStateOf<Catalog?>(null) }
-        var changing by remember { mutableStateOf<Choice?>(null) }
+        var changing by remember { mutableStateOf(false) }
         var confirm by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf("") }
         val assign = a == Action.GIVE || a == Action.REPLACE
@@ -86,7 +86,7 @@ internal fun CommandForm(a: Action, t: Ticket?, reader: Reader, p: Page, back: (
                     when (kind) {
                         Catalog.TEAMS -> { team = it; executor = null }
                         Catalog.STAFF -> executor = it
-                        Catalog.CLIENTS -> if (client != null && client != it) changing = it else client = it
+                        Catalog.CLIENTS -> error("Use ClientSearch")
                         Catalog.CONTACTS -> contact = it
                     }
                     pick = null
@@ -94,19 +94,22 @@ internal fun CommandForm(a: Action, t: Ticket?, reader: Reader, p: Page, back: (
             }
             return
         }
-        if (changing != null) AlertDialog(onDismissRequest = { changing = null },
+        if (changing) AlertDialog(onDismissRequest = { changing = false },
             title = { Text("Сменить клиента?") },
             text = { Text("Контакт, тема, описание и комментарий будут очищены.") },
             confirmButton = { TextButton({
-                client = changing; changing = null; contact = null; title = ""; note = ""; description = ""
+                client = null; changing = false; contact = null; title = ""; note = ""; description = ""
             }) { Text("Сменить") } },
-            dismissButton = { TextButton({ changing = null }) { Text("Отмена") } })
+            dismissButton = { TextButton({ changing = false }) { Text("Отмена") } })
         Sheet(a.label, back) {
             if (t != null) Text("№${t.id} · ${t.title}", style = type.titleMedium)
             if (a == Action.NEW) {
                 Notice("Регистрация обращения без назначения исполнителя")
-                if (CLIENT !in p.actor) Notice("Нет права выбора клиента")
-                else OutlinedButton({ pick = Catalog.CLIENTS }, action) { Text(client?.name ?: "Выбрать клиента") }
+                ClientSearch(reader, p, client, input, registration = true) { selected ->
+                    if (client != null && (contact != null || title.isNotEmpty() ||
+                        note.isNotEmpty() || description.isNotEmpty())) changing = true
+                    else client = selected
+                }
                 if (client != null && USER in p.actor) OutlinedButton({ pick = Catalog.CONTACTS }, action) {
                     Text(contact?.name ?: "Выбрать контакт")
                 }

@@ -146,7 +146,7 @@ class OperationTest {
                 assertEquals(1, writes)
                 assertEquals(when (code) {
                     401 -> SignInAgain::class.java
-                    403 -> Forbidden::class.java
+                    403 -> Rejected::class.java
                     409 -> HttpFailure::class.java
                     else -> Uncertain::class.java
                 }, cause?.javaClass)

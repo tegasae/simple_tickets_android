@@ -108,6 +108,11 @@ internal class SyntheticApi(private val now: () -> Instant = Instant::now) {
         val id = path.substringAfterLast('/').toLongOrNull()
         return when {
             path == "/admin/admins/$me" -> Reply(200, person(me, dept).toString())
+            path.startsWith("/admin/admins/") && id != null && id in 7..10 ->
+                Reply(200, person(id, if (id == 10L) 2 else 1).toString())
+            path.startsWith("/admin/departments/") && id != null && id in 1..2 -> Reply(200, buildJsonObject {
+                put("department_id", id); put("name", if (id == 1L) "Сервис" else "Сети"); put("enabled", true)
+            }.toString())
             path == "/admin/admins/" -> Reply(200, JsonArray((7L..10L).map { person(it, if (it == 10L) 2 else 1) }).toString())
             path == "/admin/departments/" -> Reply(200, """[{"department_id":1,"name":"Сервис","enabled":true},{"department_id":2,"name":"Сети","enabled":true}]""")
             path == "/admin/clients/" -> Reply(200, JsonArray(clients).toString())

@@ -1,8 +1,9 @@
-name: Простые заявки · APK и проверка A3.1
+name: Простые заявки · APK и проверка A3.2
 
 on:
   push:
     branches: [feature/android-read-only]
+    paths-ignore: ["docs/**", "README.md"]
 
 permissions:
   contents: read
@@ -23,12 +24,14 @@ jobs:
           ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
       - name: Проверить подписанный APK
         run: |
-          file=Prostye-zayavki-A3.1.apk
+          file=Prostye-zayavki-A3.2.apk
           cp app/build/outputs/apk/debug/app-debug.apk "$file"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/apksigner" verify --verbose "$file"
           "$tools/aapt" dump badging "$file" > "$RUNNER_TEMP/badging.txt"
           grep -F "application-label:'Простые заявки'" "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='ru.tegasae.tickets.sandbox' versionCode='3' versionName='0.1.2-a3.2'" "$RUNNER_TEMP/badging.txt"
+          echo "::notice::Verified APK $(sha256sum "$file") $(stat -c '%s bytes' "$file")"
           {
             echo "$GITHUB_SHA"
             grep '^package:' "$RUNNER_TEMP/badging.txt"
@@ -38,7 +41,7 @@ jobs:
       - name: Сохранить APK без упаковки
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: Prostye-zayavki-A3.1.apk
+          path: Prostye-zayavki-A3.2.apk
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -94,3 +97,134 @@ jobs:
           if not tests:
               raise SystemExit("No instrumentation results")
           PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Emulator-A3.2
+          path: |
+            app/build/reports/androidTests
+            app/build/outputs/androidTest-results/**/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Регрессии и Lint
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradlew --no-daemon testDebugUnitTest lintDebug --continue
+      - name: Сводка
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          tests = [t for f in Path('app/build/test-results/testDebugUnitTest').glob('TEST-*.xml')
+                   for t in ET.parse(f).iter('testcase')]
+          print(f"::notice::Local tests recorded = {len(tests)}")
+          for t in tests:
+              if t.find("failure") is not None or t.find("error") is not None:
+                  print(f"::error::Test failed - {t.get('classname')} {t.get('name')}")
+          if not tests:
+              raise SystemExit("No JVM tests")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Tests-A3.2
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/a32/*.csv
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Lint-A3.2
+          path: |
+            app/build/reports/lint-results-debug.*
+          if-no-files-found: error
+          retention-days: 14
+
+  screens:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Проверить ревизию и доступ к KVM
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          test -w /dev/kvm
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: Проверить приложение на Android 11
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_4
+          ram-size: 3072M
+          heap-size: 512M
+          cores: 2
+          disable-linux-hw-accel: false
+          disable-animations: true
+          enable-hw-keyboard: false
+          emulator-boot-timeout: 480
+          script: |
+            adb shell input keyevent 82
+            echo "::notice::Android 11 booted"
+            bash app/study/capture.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Screens-A3.2
+          path: |
+            review
+          if-no-files-found: error
+          retention-days: 14
+
+  timings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Одинаковый сценарий на двух версиях
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2"
+          export A32_BENCH=yes
+          baseline="$RUNNER_TEMP/old"
+          mkdir -p "$baseline" measurements
+          git archive 965dee3e302b72a3755c88d3e1979481aa016cd8 | tar -x -C "$baseline"
+          path=app/src/test/java/ru/tegasae/tickets/ScenarioTiming.kt
+          cp "$path" "$baseline/$path"
+          (cd "$baseline"; ./gradlew testDebugUnitTest --tests '*ScenarioTiming*')
+          cp "$baseline/app/build/a32/timing.csv" measurements/before.csv
+          ./gradlew testDebugUnitTest --tests '*ScenarioTiming*'
+          cp app/build/a32/timing.csv measurements/after.csv
+          for file in measurements/*.csv; do test "$(wc -l < "$file")" = 799; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Timings-A3.2
+          path: measurements
+          if-no-files-found: error
+          retention-days: 14

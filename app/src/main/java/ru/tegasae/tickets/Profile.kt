@@ -107,13 +107,18 @@ internal object DeviceKeys : Keys {
 
 internal class Profiles(context: Context, private val keys: Keys = DeviceKeys) {
     private val prefs = context.getSharedPreferences("profiles", Context.MODE_PRIVATE)
-    private val defaults = listOf(Profile("demo", "Учебный", "На этом телефоне"),
+    private val preset = Profile("default-server", "Основной сервер", "http://87.251.79.69:8080/")
+    private val defaults = listOf(preset, Profile("demo", "Учебный", "На этом телефоне"),
         Profile("training", "Учебный 2", "На этом телефоне"))
     var all = prefs.getString("list", null)?.let { data ->
         Json.parseToJsonElement(data).jsonArray.map {
             with(it.jsonObject) { Profile(string("id"), string("name"), string("address"), string("trust"),
                 string("login"), string("secret"), flag("auto"), flag("blocked")) }
         }
+    }?.let { saved ->
+        // Preserve the selected profile, settings and explicit removal across upgrades.
+        if (prefs.getBoolean("presetSeen", false) || saved.any { it.id == preset.id || it.address == preset.address })
+            saved else saved + preset
     } ?: defaults
         private set
     var selected = all.firstOrNull { it.id == prefs.getString("id", "") } ?: all.first()
@@ -122,7 +127,7 @@ internal class Profiles(context: Context, private val keys: Keys = DeviceKeys) {
     // Need the Boolean result of commit to fail closed on storage failure.
     @android.annotation.SuppressLint("UseKtx")
     private fun persist(list: List<Profile>, pick: Profile): Profile {
-        check(prefs.edit().putString("id", pick.id).putString("list", JsonArray(list.map { it.json() }).toString()).commit())
+        check(prefs.edit().putBoolean("presetSeen", true).putString("id", pick.id).putString("list", JsonArray(list.map { it.json() }).toString()).commit())
         all = list
         selected = pick
         return pick

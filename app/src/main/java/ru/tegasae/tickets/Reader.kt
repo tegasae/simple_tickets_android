@@ -27,8 +27,18 @@ internal data class Page(
     val teams: List<Choice> = emptyList(),
     val updated: Instant = Instant.now(),
     val generation: Long = 0,
+    val resolving: Boolean = false,
+    val checking: Boolean = false,
+    val partial: Boolean = false,
+    val readIssue: String = "",
+    val outcome: Outcome? = null,
     val writing: Boolean = false
 )
+
+internal enum class Outcome(val retry: String) {
+    NOT_SENT("Проверить доступ"), CONFIRMED("Обновить карточку"), UNKNOWN("Сверить"),
+    PARTIAL("Обновить карточку"), REJECTED("Проверить доступ")
+}
 
 internal class Reader(private val connect: () -> Loopback = {
     Loopback(SyntheticApi()::respond)
@@ -41,6 +51,41 @@ internal class Reader(private val connect: () -> Loopback = {
     private var generation = 0L
     private var reading: Job? = null
     private var board = Board.MINE
+    private var clients: Deferred<List<Choice>>? = null
+    private var catalogRevision = -1L
+    private var lastOutcome: Outcome? = null
+    private var notice = ""
+    private var trace: ActionTrace? = null
+    private var traceNumber = 0L
+    var diagnostic = false
+        private set
+    fun diagnostics(enable: Boolean) {
+        diagnostic = enable
+        trace = null
+    }
+    fun summary() = trace?.summary().orEmpty()
+    private fun beginTrace() {
+        trace = if (diagnostic) ActionTrace(++traceNumber) else null
+    }
+    fun reconciled() {
+        val current = state.value
+        if (current.loading || current.checking || current.error.isNotEmpty() ||
+            lastOutcome != Outcome.UNKNOWN) return
+        forgetResult(force = true)
+        state.value = current.copy(message = "", outcome = null)
+    }
+    private fun forgetResult(force: Boolean = false) {
+        if (!force && lastOutcome == Outcome.UNKNOWN) return
+        lastOutcome = null
+        notice = ""
+    }
+    private fun discard() {
+        draft = null
+        positions.clear()
+        clients?.cancel()
+        clients = null
+        catalogRevision = -1L
+    }
     var draft: Draft? = null
     private var scoped = false
     private var profileStore: Profiles? = null
@@ -94,8 +139,10 @@ internal class Reader(private val connect: () -> Loopback = {
     suspend fun check(p: Profile) = withContext(Dispatchers.IO) {
         var info = ""
         val connection = if (p.local) api(p) else p.api { info = it }
+        val start = System.nanoTime()
         connection.check()
-        "Соединение установлено. $info"
+        val ms = (System.nanoTime() - start) / 1_000_000
+        "Соединение установлено. Отклик /health — $ms мс. $info"
     }
 
     fun login(user: String, password: String, keepLogin: Boolean = false, keepPass: Boolean = false,
@@ -116,6 +163,20 @@ internal class Reader(private val connect: () -> Loopback = {
                     return@launch
                 }
                 session = opened
+                opened.rechecking = { epoch, busy, failure ->
+                    viewModelScope.launch {
+                        if (session === opened && epoch == generation) {
+                            val page = state.value
+                            if (!page.loading && page.error.isEmpty()) {
+                                if (failure != null) failed(failure, page)
+                                else if (!busy && page.actor.rights != opened.grants) {
+                                    discard()
+                                    failed(RightsUnavailable(), page)
+                                } else state.value = page.copy(checking = busy || opened.checking)
+                            }
+                        }
+                    }
+                }
                 val warn = if (!automatic && profileStore != null) runCatching {
                     book.remember(user, secret, keepLogin, keepPass, auto)
                     ""
@@ -130,24 +191,33 @@ internal class Reader(private val connect: () -> Loopback = {
     fun open(id: Long, direct: Boolean = false) {
         if (state.value.writing || session == null) return
         draft = null
+        forgetResult()
         scoped = !direct
         selection = state.value.rows.indexOfFirst { it.id == id }.coerceAtLeast(0)
         focus = if (direct) null else id
         load(id)
     }
     fun switch(next: Board) {
-        if (state.value.writing) return
+        if (state.value.writing || board == next && state.value.detailId == null) return
+        forgetResult()
         draft = null
         board = next
         focus = null
         load(null)
     }
     fun filter(value: Choice?) {
+        if (state.value.writing) return
+        forgetResult()
+        focus = null
         positions[board] = Position().apply { filter = value }
-        switch(board)
+        load(null)
     }
-    fun back() { if (!state.value.writing) { draft = null; load(null) } }
-    fun refresh() { if (!state.value.writing) load(state.value.detailId) }
+    fun back() { if (!state.value.writing) { draft = null; forgetResult(); load(null) } }
+    fun refresh() {
+        if (state.value.writing || session == null) return
+        if (lastOutcome == Outcome.NOT_SENT || lastOutcome == Outcome.REJECTED) forgetResult()
+        load(state.value.detailId, notice)
+    }
     fun hide() {
         val current = state.value
         if (current.signedIn && !current.writing) {
@@ -160,15 +230,19 @@ internal class Reader(private val connect: () -> Loopback = {
         active.epoch = ++generation
         reading?.cancel()
         requested.clear()
+        if (clients?.isCompleted == false || clients?.isCancelled == true) { clients?.cancel(); clients = null }
         return generation
     }
     private fun io(active: Session, request: Long) =
-        Dispatchers.IO + active.stamp.asContextElement(request)
+        Dispatchers.IO + active.stamp.asContextElement(request) + ActionTrace.current.asContextElement(trace)
 
-    private fun load(id: Long?, message: String = "") {
+    private fun load(id: Long?, message: String = "", afterWrite: Boolean = false) {
+        if (!afterWrite) beginTrace()
+        else trace?.stage = ActionTrace.Stage.SYNC
         val active = session ?: return
         val request = next(active)
-        val pending = Page(true, id, loading = true, message = message, board = board,
+        val feedback = if (lastOutcome == Outcome.UNKNOWN) notice else message
+        val pending = Page(true, id, loading = true, message = feedback, board = board, outcome = lastOutcome,
             generation = request)
         val filter = place.filter
         val restrict = scoped
@@ -177,19 +251,25 @@ internal class Reader(private val connect: () -> Loopback = {
             try {
                 val result = withContext(io(active, request)) {
                     active.updateRights()
-                    val who = active.actor(local)
+                    val item = id?.let { active.ticket(it) }
+                    val who = active.actor(local, pending.board == Board.HISTORY || item?.closed == true ||
+                        item?.code == "ready_for_review" && "ticket.executed.department" in active.grants)
                     val approved = filter.takeIf { CLIENT in who }
-                    val queue = if (id == null) active.board(who, pending.board, approved?.id ?: 0) else null
-                    val ticket = id?.let { active.ticket(it) }?.takeIf {
+                    val queue = if (id == null) active.board(who, pending.board, approved?.id ?: 0) { rows ->
+                        if (who.rights != active.grants || !active.allowed(VIEW)) throw RightsUnavailable()
+                        viewModelScope.launch {
+                            if (request == generation && (state.value.loading || state.value.partial)) {
+                                if (state.value.loading) restore(rows)
+                                state.value = pending.copy(rows = rows, loading = false, partial = true,
+                                    filter = approved, actor = who, clientAccess = CLIENT in who,
+                                    companies = state.value.companies, missing = state.value.missing)
+                            }
+                        }
+                    } else null
+                    val ticket = item?.takeIf {
                         if (restrict) who.sees(it, pending.board) else it.code in initialStates ||
                             Board.entries.any { b -> who.sees(it, b) }
                     }
-                    val companies = if (ticket == null) emptyMap() else
-                        directory { mapOf(ticket.client to active.organization(ticket.client)) }.orEmpty()
-                    val contact = if (ticket != null && ticket.contact > 0)
-                        directory { active.contact(ticket) } else null
-                    val staff = if (ticket != null) directory { active.choices(Catalog.STAFF, enabledOnly = false) } else null
-                    val teams = if (ticket != null) directory { active.choices(Catalog.TEAMS, enabledOnly = false) } else null
                     if (!active.allowed(VIEW)) throw Forbidden()
                     if (who.rights != active.grants) throw RightsUnavailable()
                     val note = when {
@@ -198,15 +278,15 @@ internal class Reader(private val connect: () -> Loopback = {
                         else -> ""
                     }
                     pending.copy(loading = false, rows = queue?.rows ?: listOfNotNull(ticket),
-                        actor = who, filter = approved, message = listOf(message, note).filter { it.isNotBlank() }.joinToString(" "),
-                        companies = companies, contact = contact, clientAccess = CLIENT in who,
-                        contactAccess = USER in who, staff = staff.orEmpty(), teams = teams.orEmpty(),
+                        actor = who, filter = approved, message = listOf(feedback, note).filter { it.isNotBlank() }.joinToString(" "),
+                        clientAccess = CLIENT in who, contactAccess = USER in who, resolving = ticket != null,
                         updated = Instant.now())
                 }
                 if (request != generation) return@launch
-                if (!result.clientAccess) positions.clear()
+                if (!result.clientAccess) { positions.values.forEach { it.filter = null }; clients = null }
                 if (id != null && result.rows.isEmpty()) {
-                    load(null, if (!restrict) "$message №$id недоступна в ваших списках"
+                    draft = null
+                    load(null, if (!restrict || message.isNotBlank()) "$message №$id недоступна в ваших списках"
                         else if (board == Board.MINE || board == Board.WORK)
                         "№$id больше не назначена вам" else "№$id больше не в этом списке")
                 } else {
@@ -216,28 +296,101 @@ internal class Reader(private val connect: () -> Loopback = {
                             d.a in result.actor.actions(d.t)
                     }
                     if (id == null) restore(result.rows)
-                    state.value = result
+                    val updated = if (!afterWrite && lastOutcome != null && lastOutcome != Outcome.UNKNOWN) {
+                        forgetResult()
+                        result.copy(outcome = null, message = result.message.removePrefix(message).trim())
+                    } else result
+                    state.value = updated.copy(companies = state.value.companies, missing = state.value.missing)
+                    if (id != null) enrich(active, updated, request)
+                    if (generation == request && lastOutcome == Outcome.CONFIRMED) forgetResult()
                 }
             } catch (e: Exception) {
                 if (request != generation || e is CancellationException) return@launch
-                if (id != null && e is HttpFailure && e.status == 404) load(null, "$message №$id недоступна")
+                if (state.value.partial && e is IOException && (e !is HttpFailure || e.status >= 500)) {
+                    state.value = state.value.copy(readIssue = "Загружена часть истории. " + errorText(e))
+                } else if (id != null && e is HttpFailure && e.status == 404 && lastOutcome == null) load(null, "$message №$id недоступна")
                 else failed(e, pending)
             }
         }
     }
 
+    // Publish the authorized ticket first. Each optional field can complete independently.
+    private suspend fun enrich(active: Session, page: Page, request: Long) = coroutineScope {
+        val ticket = page.rows.single()
+        val missing = mutableListOf<String>()
+        fun <T> fetch(label: String, get: () -> T, apply: (Page, T) -> Page) = launch {
+            val answer = withContext(io(active, request)) {
+                slots.acquire()
+                try { runCatching { get() } } finally { slots.release() }
+            }
+            if (generation != request) return@launch
+            val error = answer.exceptionOrNull()
+            if (error is SignInAgain || error is RightsUnavailable || error is Obsolete) throw error
+            if (VIEW !in active.grants) throw Forbidden()
+            if (active.grants != page.actor.rights) throw RightsUnavailable()
+            if (error == null) state.value = apply(state.value, answer.getOrThrow())
+            else {
+                missing += if (error is LookupFailed) "$label — ${error.reason}" else if (error is Forbidden) "$label — доступ запрещён" else "$label — нет данных"
+                state.value = state.value.copy(readIssue = missing.joinToString(". "))
+            }
+        }
+        if (CLIENT in page.actor) fetch("Организация", { active.organization(ticket.client) }) { old, company ->
+            old.copy(companies = mapOf(ticket.client to company))
+        }
+        if (USER in page.actor && ticket.contact > 0) fetch("Контакт", { active.contact(ticket) }) { old, contact ->
+            old.copy(contact = contact)
+        }
+        if (DEPT in page.actor && ticket.department > 0)
+            fetch("Отдел", { active.choice(Catalog.TEAMS, ticket.department) }) { old, team ->
+                old.copy(teams = listOf(team))
+            }
+        if (ADMIN in page.actor) {
+            val ids = listOf(ticket.owner, ticket.lastOwner) + (ticket.events + ticket.comments).map { it.actor }
+            for (id in ids.distinct().filter { it > 0 }.take(4))
+                fetch("Сотрудник", { active.choice(Catalog.STAFF, id) }) { old, person ->
+                    old.copy(staff = old.staff + person)
+                }
+        }
+    }.also { if (request == generation) state.value = state.value.copy(resolving = false) }
+
     private fun failed(e: Exception, previous: Page) {
-        if (e is SignInAgain) logout(previous.message + " Сеанс завершён. Войдите снова.")
-        else state.value = Page(true, previous.detailId, message = previous.message, error = errorText(e),
+        if (e is Forbidden || e is Changed || e is SignInAgain) discard()
+        if (e is SignInAgain) { logout(notice + " Сеанс завершён. Войдите снова."); return }
+        val reason = errorText(e)
+        val error = when (lastOutcome) {
+            Outcome.CONFIRMED -> "$notice. Карточка не обновлена. $reason"
+            Outcome.NOT_SENT -> "Не отправлено. $reason"
+            Outcome.UNKNOWN, Outcome.PARTIAL, Outcome.REJECTED -> "$notice $reason"
+            null -> reason
+        }
+        state.value = Page(true, previous.detailId, error = error, outcome = lastOutcome,
             board = board, generation = next(requireNotNull(session)))
     }
 
-    suspend fun choices(kind: Catalog, client: Long): List<Choice> {
+    fun retrySearch() {
+        if (clients?.isCancelled == true) clients = null
+    }
+
+    suspend fun choices(kind: Catalog, client: Long, registration: Boolean = false): List<Choice> {
         val active = session ?: throw Obsolete()
         val request = generation
         return try {
-            val rows = withContext(io(active, request) + active.task.asContextElement(currentCoroutineContext().job)) {
-                active.choices(kind, client, kind != Catalog.CLIENTS || state.value.board != Board.HISTORY)
+            val rows = if (kind == Catalog.CLIENTS) {
+                val revision = active.revision
+                if (revision != catalogRevision) clients = null
+                catalogRevision = revision
+                val data = clients ?: run {
+                    beginTrace()
+                    trace?.stage = ActionTrace.Stage.SEARCH
+                    viewModelScope.async(io(active, request)) {
+                        active.choices(kind, 0, false)
+                    }.also { clients = it }
+                }
+                val all = data.await()
+                if (revision != active.revision || !active.allowed(CLIENT)) throw Forbidden()
+                if (!registration && board == Board.HISTORY) all else all.filter { it.enabled }
+            } else withContext(io(active, request) + active.task.asContextElement(currentCoroutineContext().job)) {
+                active.choices(kind, client)
             }
             if (request != generation) throw Obsolete()
             if (active.grants != state.value.actor.rights) throw RightsUnavailable()
@@ -280,34 +433,56 @@ internal class Reader(private val connect: () -> Loopback = {
     fun send(command: Command) {
         val active = session ?: return
         val page = state.value
-        if (page.loading || page.error.isNotEmpty() || command.ticket?.id != page.detailId) return
+        if (page.loading || page.checking || page.outcome == Outcome.UNKNOWN || page.error.isNotEmpty() || command.ticket?.id != page.detailId) return
+        forgetResult()
+        beginTrace()
         val request = next(active)
-        draft = null
         state.value = Page(true, page.detailId, loading = true, writing = true, board = board, generation = request)
         viewModelScope.launch {
             try {
                 val result = withContext(io(active, request)) { active.submit(command, local) }
                 if (generation != request) return@launch
+                draft = null
                 scoped = false
-                val note = when (command.action) {
-                    Action.NEW -> "№${result.id} зарегистрирована. ${result.state}"
+                lastOutcome = Outcome.CONFIRMED
+                notice = when (command.action) {
+                    Action.NEW -> "Заявка зарегистрирована. ${result.state}"
                     Action.RECORD, Action.FINISH -> "Работа сдана. Проверьте результат и время."
                     Action.NOTE -> "Комментарий добавлен"
-                    else -> "№${result.id} · ${result.state}"
+                    else -> "Сохранено · ${result.state}"
                 }
-                load(result.id, note)
+                load(result.id, notice, afterWrite = true)
             } catch (e: Exception) {
                 if (generation != request) return@launch
                 val problem = if (e is Partial) e.failure else e
-                val prefix = if (e is Partial) "Отдел сохранён. Назначение не подтверждено. " else ""
-                val notice = prefix + when (problem) {
-                    is Uncertain -> "Результат неизвестен. Сверьте список, карточку или веб-версию до повтора."
-                    is Changed -> "Заявка или права изменились. Проверьте данные."
-                    is Forbidden -> "Нет права на действие. Обновляем данные."
-                    else -> errorText(problem)
+                val partial = e is Partial
+                val prefix = if (partial) "Отдел сохранён. " else ""
+                if (problem is SignInAgain) {
+                    logout(prefix + "Сеанс истёк. Войдите и сверьте данные.")
+                    return@launch
                 }
-                if (problem is SignInAgain) logout(prefix + "Сеанс истёк. Сверьте данные после входа.")
-                else load(page.detailId, notice)
+                if (!partial && problem !is Uncertain && problem !is Rejected && problem !is Changed &&
+                    (problem !is HttpFailure || problem.status >= 500)) {
+                    lastOutcome = Outcome.NOT_SENT
+                    failed(problem, page)
+                    return@launch
+                }
+                draft = null
+                scoped = false
+                lastOutcome = when {
+                    problem is Uncertain -> Outcome.UNKNOWN
+                    partial -> Outcome.PARTIAL
+                    else -> Outcome.REJECTED
+                }
+                notice = prefix + when (problem) {
+                    is Uncertain -> "Результат " + (if (partial) "назначения " else "") +
+                        "неизвестен. Сверьте данные до новой отправки."
+                    is Rejected -> if (partial) "Назначение отклонено. Проверьте права."
+                        else "Действие отклонено. Проверьте права."
+                    is Changed -> "Не отправлено. Заявка или права изменились."
+                    else -> (if (partial) "Назначение не подтверждено. " else "Запрос отклонён. ") + errorText(problem)
+                }
+                load(page.detailId, notice, afterWrite = true)
             }
         }
     }
@@ -337,8 +512,9 @@ internal class Reader(private val connect: () -> Loopback = {
         state.value = Page(message = message)
         if (runCatching { profileStore?.block() }.isFailure)
             state.value = Page(error = "Ошибка хранилища. Проверьте данные входа.")
-        draft = null
-        positions.clear()
+        discard()
+        forgetResult(force = true)
+        diagnostics(false)
         board = Board.MINE
         focus = null
         scoped = false
@@ -365,12 +541,14 @@ internal fun <T> directory(get: () -> T): T? = try {
 }
 
 internal fun errorText(error: Exception): String = when (error) {
+    is LookupFailed -> error.reason
     is LostKey -> "Ключ недоступен. Введите данные заново."
     is NoDepartment -> "Не удалось подтвердить ваш отдел. История недоступна."
     is javax.net.ssl.SSLPeerUnverifiedException -> "Не удалось подтвердить имя узла в сертификате."
     is javax.net.ssl.SSLException, is java.security.cert.CertificateException ->
         "Ошибка HTTPS. Проверьте доверие, срок сертификата и дату на телефоне."
-    is RightsUnavailable -> "Не удалось проверить права. Повторите попытку."
+    is RightsUnavailable -> error.reason
+    is java.io.InterruptedIOException -> "Время ожидания истекло. Проверьте связь."
     is Forbidden -> "Нет права просмотра заявок"
     is HttpFailure -> when (error.status) {
         401 -> "Проверьте логин и пароль"

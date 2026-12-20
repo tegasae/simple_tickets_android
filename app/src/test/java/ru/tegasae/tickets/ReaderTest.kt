@@ -34,7 +34,7 @@ class ReaderTest {
 
     private fun runAction(action: Reader.() -> Unit): Page = runBlocking {
         withContext(main) { reader.action() }
-        withTimeout(15000) { reader.page.first { !it.loading } }
+        withTimeout(15000) { reader.page.first { !it.loading && !it.resolving && !it.partial } }
     }
 
     private fun enter(name: String = "7") = runAction { login(name, UUID.randomUUID().toString()) }
@@ -118,7 +118,7 @@ class ReaderTest {
         assertFalse(REFRESH in routes)
         // Empty and failed responses must never trigger a broader query.
         assertEquals(5, routes.count { it == MINE })
-        assertEquals(setOf(LOGIN, RIGHTS, MINE, "/admin/admins/7"), routes.toSet())
+        assertEquals(setOf(LOGIN, RIGHTS, MINE), routes.toSet())
     }
 
     @Test fun forbiddenDirectoryChecksRightsAndFailsClosedOnBrokenVerification() {
@@ -343,5 +343,191 @@ class ReaderTest {
         assertTrue(result.message.contains("неизвестен"))
         assertEquals(1, routes.count { it.endsWith("/comments") })
         assertEquals(1, result.rows.single().comments.count { it.text == cmd.text })
+    }
+    @Test fun threeSecondBarrierDoesNotBlockAuthorizedCardOrAnotherBoard() {
+        val ready = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        start { q ->
+            if (q.path == CONTACT) {
+                ready.countDown()
+                Thread.sleep(3000)
+                finished.countDown()
+            }
+            sample.respond(q)
+        }
+        enter()
+        runBlocking(main) { reader.open(42) }
+        assertTrue(ready.await(8, TimeUnit.SECONDS))
+        val card = reader.page.value
+        assertTrue(!card.loading && card.resolving && card.contact == null)
+        assertTrue(Action.START in card.actor.actions(card.rows.single()))
+        val other = runAction { switch(Board.WORK); repeat(10) { switch(Board.WORK) } }
+        assertEquals(1L, finished.count)
+        assertTrue(finished.await(5, TimeUnit.SECONDS))
+        assertEquals(other, reader.page.value)
+        assertEquals(2, routes.count { it == MINE })
+    }
+
+    @Test fun cancelledClientConsumerCannotStrandPermissionsCheck() {
+        val release = CountDownLatch(1)
+        start { q ->
+            when {
+                q.path == "/admin/clients/" -> Reply(403)
+                q.path == RIGHTS && routes.contains("/admin/clients/") -> {
+                    release.await(5, TimeUnit.SECONDS)
+                    Reply(503)
+                }
+                else -> sample.respond(q)
+            }
+        }
+        enter()
+        runBlocking {
+            withTimeout(10000) {
+                val task = launch(main) { runCatching { reader.choices(Catalog.CLIENTS, 0) } }
+                reader.page.first { it.checking }
+                task.cancelAndJoin()
+                release.countDown()
+                val end = reader.page.first { !it.checking }
+                assertTrue(end.error.contains("503") && end.rows.isEmpty())
+            }
+        }
+    }
+
+    @Test fun lateHistoryAndInterruptedTail() {
+        val fail = java.util.concurrent.atomic.AtomicBoolean(true)
+        val seen = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        start { q ->
+            if (!q.path.contains("/page?")) sample.respond(q)
+            else {
+                val cursor = q.path.substringAfter("after_ticket_id=").toInt()
+                val id = when (cursor) { 0 -> 11; 11 -> 19; else -> 21 }
+                if (id == 21 && fail.get()) {
+                    seen.countDown()
+                    release.await(7, TimeUnit.SECONDS)
+                    Reply(503)
+                } else {
+                    val ticket = sample.respond(Query("GET", "/admin/tickets/$id", q.headers, ""))!!
+                    Reply(200, """{"items":[${ticket.json}],"next_after_ticket_id":${if (id == 21) "null" else id}}""")
+                }
+            }
+        }
+        enter()
+        runAction { switch(Board.HISTORY) }
+        runBlocking(main) { reader.filter(Choice(1, "Север")) }
+        assertTrue(seen.await(5, TimeUnit.SECONDS))
+        val partial = runBlocking { withTimeout(4000) { reader.page.first { it.partial } } }
+        assertEquals(19L, partial.rows.single().id)
+        release.countDown()
+        settle()
+        assertTrue(reader.page.value.partial && reader.page.value.readIssue.contains("часть"))
+        fail.set(false)
+        val complete = runAction { refresh() }
+        assertEquals(setOf(19L, 21L), complete.rows.map { it.id }.toSet())
+        assertEquals(completed, complete.rows.map { it.code }.toSet())
+        assertEquals(complete.rows.sortedByDescending { it.finished }, complete.rows)
+    }
+
+    @Test fun permissionReasonsAndPreflightDirectoryDenial() {
+        val reply = java.util.concurrent.atomic.AtomicReference<Reply>()
+        start { q -> when (q.path) {
+            RIGHTS -> reply.get() ?: sample.respond(q)
+            "/admin/admins/8" -> Reply(403)
+            else -> sample.respond(q)
+        } }
+        enter()
+        runAction { switch(Board.INBOX) }
+        val item = runAction { open(46) }.rows.single()
+        val denial = runAction { send(Command(Action.GIVE, item, team = 1, executor = 8)) }
+        assertTrue(denial.error, denial.error.contains("Не отправлено") && denial.error.contains("справочнику"))
+        assertFalse(routes.any { it.endsWith("/department") || it.endsWith("/executor") })
+        for ((response, marker) in listOf(Reply(200, "{") to "формат", Reply(503) to "503",
+            Reply(403) to "Нет права", Reply(401) to "Сеанс")) {
+            reply.set(response)
+            val page = runAction { refresh() }
+            assertTrue(page.error + page.message, marker in page.error + page.message && page.rows.isEmpty())
+        }
+    }
+
+    @Test fun permissionTimeoutDoesNotWrite() {
+        var hold = false
+        start { q ->
+            if (hold && q.path == RIGHTS) Thread.sleep(13000)
+            sample.respond(q)
+        }
+        enter()
+        val item = runAction { open(42) }.rows.single()
+        hold = true
+        val error = runAction { send(Command(Action.NOTE, item, "Проверка")) }.error
+        assertTrue(error, error.contains("Не отправлено") && error.contains("время проверки прав"))
+        assertFalse(routes.any { it.endsWith("comments") })
+    }
+
+    @Test fun privateTraceIsOptInAndEndsWithSession() {
+        val marker = "SENSITIVE" + UUID.randomUUID()
+        start { q -> sample.respond(q) }
+        enter()
+        assertEquals("", reader.summary())
+        val item = runAction { diagnostics(true); open(42) }.rows.single()
+        runAction { send(Command(Action.NOTE, item, marker)) }
+        val trace = reader.summary()
+        assertTrue(trace, trace.contains("Попыток записи 1 · подтверждено 1"))
+        assertTrue(trace.contains("POST /admin/tickets/{id}/comments"))
+        val test = ActionTrace(1)
+        test.add(marker, "/admin/clients/654321?$marker", 1000, 403, HttpFailure(403))
+        test.add("GET", "/$marker", 1000, null, java.io.IOException(marker))
+        for (s in listOf(marker, "654321", "/42", "Bearer", server.address, "Садовая", "Север"))
+            assertFalse((trace + test.summary()).contains(s))
+        runBlocking(main) { reader.logout() }
+        assertTrue(!reader.diagnostic && reader.summary().isEmpty())
+    }
+
+    @Test fun sharedCatalogAndBoundedSearch() {
+        val data = (1..10000).joinToString(",", "[", "]") {
+            val name = when (it) {
+                9999, 10000 -> "Север Ёлка"
+                44 -> "Север"
+                else -> "Северный $it"
+            }
+            """{"name":"$name","client_id":$it,"enabled":${it != 44}}"""
+        }
+        start { q -> if (q.path == "/admin/clients/") Reply(200, data) else sample.respond(q) }
+        enter()
+        runAction { switch(Board.HISTORY) }
+        assertFalse(routes.contains("/admin/clients/"))
+        fun heap(): Long {
+            System.gc()
+            Thread.sleep(100)
+            return Runtime.getRuntime().run { totalMemory() - freeMemory() }
+        }
+        val (rows, active) = runBlocking(main) {
+            val a = async { reader.choices(Catalog.CLIENTS, 0) }
+            val b = async { reader.choices(Catalog.CLIENTS, 0, true) }
+            a.await() to b.await()
+        }
+        // Amplify a retained projection, independent strings (exclude HTTP/JSON temporaries).
+        heap()
+        val before = heap()
+        val copies = List(16) { rows.map { it.copy(name = String(it.name.toCharArray())) } }
+        val footprint = (heap() - before) / copies.size
+        java.lang.ref.Reference.reachabilityFence(copies)
+        assertEquals(10000, rows.size)
+        assertEquals(9999, active.size)
+        assertTrue(suggestions(rows, "  ").isEmpty())
+        assertEquals(44L, suggestions(rows, "СЕВЕР").first().id)
+        assertFalse(suggestions(active, "Север").any { it.id == 44L })
+        assertEquals(8, suggestions(rows, "се").size)
+        assertEquals(9999L, suggestions(rows, "9999").first().id)
+        val output = java.io.File("build/a32").apply { mkdirs() }.resolve("search.csv")
+        output.writeText("iteration,bodyBytes,heapDeltaBytes,searchUs\n")
+        repeat(21) {
+            val start = System.nanoTime()
+            val result = suggestions(rows, "  сеВер   елкА  ")
+            val delay = (System.nanoTime() - start) / 1000
+            assertEquals(listOf(9999L, 10000L), result.map { row -> row.id })
+            output.appendText("$it,${data.encodeToByteArray().size},$footprint,$delay\n")
+        }
+        runBlocking(main) { reader.choices(Catalog.CLIENTS, 0) }
+        assertEquals(1, routes.count { it == "/admin/clients/" })
     }
 }

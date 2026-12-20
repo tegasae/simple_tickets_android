@@ -7,7 +7,17 @@ import org.junit.Test
 import java.util.UUID
 
 abstract class ScreenCases {
-    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val training = object : org.junit.rules.ExternalResource() {
+        private lateinit var book: Profiles
+        private lateinit var initial: Profile
+        override fun before() {
+            book = Profiles(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext)
+            initial = book.selected
+            check(book.choose("demo").local)
+        }
+        override fun after() { book.choose(initial.id) }
+    }
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
 
     protected fun waitFor(text: String) {
         ui.waitUntil(90000) { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }

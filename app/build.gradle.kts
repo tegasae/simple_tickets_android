@@ -11,8 +11,8 @@ android {
         applicationId = "ru.tegasae.tickets"
         minSdk = 30
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1-a3.1"
+        versionCode = 3
+        versionName = "0.1.2-a3.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -27,6 +27,7 @@ android {
             // Robolectric Conscrypt uses InetAddress reflection on the host JVM.
             it.jvmArgs("--add-opens=java.base/java.net=ALL-UNNAMED")
             it.systemProperty("robolectric.usePreinstrumentedJars", "false")
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
             it.maxHeapSize = "3g"
         }
     }

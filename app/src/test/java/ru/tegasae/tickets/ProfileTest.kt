@@ -29,6 +29,35 @@ class ProfileTest {
     }
     private fun restart() = Profiles(RuntimeEnvironment.getApplication(), keys)
 
+    @Test fun presetIsManualAndRemovableAndDoesNotReplaceSelection() {
+        val book = restart()
+        val preset = book.selected
+        assertTrue(preset.http && !preset.mayAuto && preset.login.isEmpty() && preset.secret.isEmpty())
+        assertEquals("/", java.net.URI(preset.address).path)
+        book.choose("demo")
+        assertTrue(restart().selected.local)
+        book.delete(preset)
+        assertFalse(restart().all.any { it.id == preset.id })
+        val context: android.content.Context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("profiles", 0).edit().remove("presetSeen").apply()
+        val upgraded = restart()
+        assertTrue(upgraded.selected.local)
+        assertEquals(1, upgraded.all.count { it.id == preset.id })
+    }
+
+    @Test fun timedHealthIsAnonymous() {
+        val checks = AtomicInteger()
+        Loopback(false) { q ->
+            if (q.path == "/health" && q.method == "GET" && "authorization" !in q.headers) checks.incrementAndGet()
+            Thread.sleep(50)
+            Reply(200, """{"status":"ok"}""")
+        }.use { host ->
+            val result = runBlocking { Reader().check(Profile(name = "Тест", address = host.address)) }
+            assertEquals(1, checks.get())
+            assertTrue(result, result.substringAfter("— ").substringBefore(" мс").toLong() >= 50)
+        }
+    }
+
     @Test fun encryptedManualAutoLogoutAndKeyLoss() {
         val pw = UUID.randomUUID().toString()
         val a = restart()

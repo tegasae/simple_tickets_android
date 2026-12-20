@@ -12,7 +12,7 @@ import okio.BufferedSink
 internal class HttpFailure(val status: Int) : IOException()
 internal class SignInAgain : Exception()
 internal class Forbidden : Exception()
-internal class RightsUnavailable : Exception()
+internal class RightsUnavailable(val reason: String = "Права изменились. Проверьте доступ.") : Exception()
 
 internal class Tokens(val access: String, val refresh: String, val employee: Long)
 
@@ -46,8 +46,11 @@ internal class Api(private val base: HttpUrl, builder: OkHttpClient.Builder) {
 
     init { require(base.encodedPath.endsWith('/')) }
 
+    // Separate pool policy: only read-only calls can recover from a stale pooled socket.
+    private val reads by lazy { client.newBuilder().retryOnConnectionFailure(true).build() }
+
     private fun exchange(path: String, body: RequestBody? = null, auth: Tokens? = null,
-                         method: String = "POST", key: String? = null, expected: Int = 200): JsonElement {
+                         method: String = "POST", key: String? = null, expected: Int = 200, owner: Session? = null): JsonElement {
         val url = requireNotNull(base.resolve(path.removePrefix("/")))
         require(url.scheme == base.scheme && url.host == base.host && url.port == base.port &&
             url.encodedPath.startsWith(base.encodedPath))
@@ -55,10 +58,25 @@ internal class Api(private val base: HttpUrl, builder: OkHttpClient.Builder) {
         if (body != null) request.method(method, SingleUse(body))
         if (key != null) request.header("Idempotency-Key", key)
         if (auth != null) request.header("Authorization", "Bearer " + auth.access)
-        return client.newCall(request.build()).execute().use { response ->
-            if (response.code != expected) throw HttpFailure(response.code)
-            val raw = response.body?.string() ?: throw InvalidData()
-            decoded { Json.parseToJsonElement(raw) }
+        val call = (if (body == null) reads else client).newCall(request.build())
+        val start = System.nanoTime()
+        var status: Int? = null
+        var failure: Exception? = null
+        owner?.register(call)
+        try {
+            return call.execute().use { response ->
+                status = response.code
+                if (response.code != expected) throw HttpFailure(response.code)
+                val raw = response.body?.string() ?: throw InvalidData()
+                decoded { Json.parseToJsonElement(raw) }
+            }
+        } catch (e: Exception) {
+            failure = e
+            throw e
+        } finally {
+            owner?.finished(call)
+            ActionTrace.current.get()?.add(if (body == null) "GET" else method, path,
+                System.nanoTime() - start, status, failure)
         }
     }
 
@@ -81,7 +99,7 @@ internal class Api(private val base: HttpUrl, builder: OkHttpClient.Builder) {
         exchange(path, payload.toString().toRequestBody("application/json".toMediaType()), pair,
             if (key == null) "PATCH" else "POST", key, if (path == "/admin/tickets/") 201 else 200)
 
-    fun read(path: String, pair: Tokens) = exchange(path, auth = pair)
+    fun read(path: String, pair: Tokens, owner: Session) = exchange(path, auth = pair, owner = owner)
 }
 
 private const val PERMISSIONS = "/admin/admins/permissions"
@@ -90,15 +108,41 @@ internal const val CLIENT = "client.view"
 internal const val USER = "user.view"
 
 internal class Session(private val api: Api, initial: Tokens) {
-    private var current: Tokens? = initial
+    @Volatile private var current: Tokens? = initial
     val employee = initial.employee
     @Volatile private var retired = false
     @Volatile private var rights = emptySet<String>()
 
-    // Retire synchronously even if a refresh is blocked on the wire.
-    fun retire() { retired = true }
+    private val calls = java.util.concurrent.ConcurrentHashMap<Call, Long>()
+    fun register(call: Call) {
+        val generation = stamp.get() ?: return
+        calls[call] = generation
+        if (generation != epoch || retired) call.cancel()
+    }
+    fun finished(call: Call) { calls.remove(call) }
+    private fun cancelBefore(value: Long) {
+        calls.forEach { (call, generation) -> if (generation < value) call.cancel() }
+    }
+    var rechecking: ((Long, Boolean, Exception?) -> Unit)? = null
+    private class Flight(val generation: Long) {
+        val done = java.util.concurrent.CompletableFuture<Unit>()
+        fun await() {
+            try { done.get() } catch (e: java.util.concurrent.ExecutionException) { throw e.cause ?: e }
+        }
+    }
+    @Volatile private var flight: Flight? = null
+    @Volatile private var verified = false
+    @Volatile var revision = 0L
+        private set
+
+    // A rotation belongs to the token pair. Retiring a page can cancel reads, never this POST.
+    fun retire() {
+        retired = true
+        cancelBefore(Long.MAX_VALUE)
+    }
     fun logout() {
         retire()
+        runCatching { flight?.await() }
         val last = synchronized(this) { current.also { current = null } }
         if (last != null) api.logout(last)
     }
@@ -106,7 +150,12 @@ internal class Session(private val api: Api, initial: Tokens) {
     val task = ThreadLocal<kotlinx.coroutines.Job>()
     val stamp = ThreadLocal<Long>()
     @Volatile var epoch = 0L
+        set(value) {
+            field = value
+            cancelBefore(value)
+        }
     val grants get() = if (retired) emptySet() else rights
+    val checking get() = flight != null && !verified
 
     private fun checkActive() {
         if (task.get()?.isActive == false) throw Obsolete()
@@ -114,68 +163,113 @@ internal class Session(private val api: Api, initial: Tokens) {
         if (retired) throw SignInAgain()
     }
 
-    fun allowed(permission: String) = !retired && permission in rights
+    fun allowed(permission: String) = !retired && verified && permission in rights
 
-    @Synchronized private fun requireRight(right: String) {
+    private fun requireRight(right: String) {
         checkActive()
+        flight?.await()
+        checkActive()
+        if (!verified) throw RightsUnavailable()
         if (!allowed(right) || !allowed(VIEW)) throw Forbidden()
     }
 
     private fun permissions(pair: Tokens): Set<String> = decoded {
-        api.read(PERMISSIONS, pair).jsonObject.getValue("permissions").jsonArray.map {
+        api.read(PERMISSIONS, pair, this).jsonObject.getValue("permissions").jsonArray.map {
             checkData(it.jsonPrimitive.isString)
             it.jsonPrimitive.content
         }.toSet()
     }
 
-    // One serialized rotation per token pair. A late 401 reuses the newer pair.
-    @Synchronized private fun rotate(old: Tokens): Tokens {
+    private fun renew(pair: Tokens): Tokens {
         checkActive()
-        val pair = current ?: throw SignInAgain()
-        if (old !== pair) return pair
-        try {
-            val replacement = api.refresh(pair)
-            current = replacement
-            if (replacement.employee != employee) throw SignInAgain()
-        } catch (_: Exception) {
+        val replacement = try { api.refresh(pair) } catch (_: Exception) {
             retire()
             throw SignInAgain()
         }
-        updateRights(false)
-        return current ?: throw SignInAgain()
-    }
-
-    @Synchronized fun updateRights(allowRefresh: Boolean = true) {
+        current = replacement
+        if (replacement.employee != employee) { retire(); throw SignInAgain() }
         checkActive()
-        val pair = current ?: throw SignInAgain()
-        rights = emptySet()
-        try {
-            val answer = permissions(pair)
-            checkActive()
-            rights = answer
-        } catch (e: HttpFailure) {
-            when {
-                e.status == 401 && allowRefresh -> rotate(pair)
-                e.status == 401 -> throw SignInAgain()
-                e.status == 403 -> throw Forbidden()
-                else -> throw RightsUnavailable()
-            }
-        } catch (_: InvalidData) {
-            throw RightsUnavailable()
-        } catch (_: IOException) {
-            throw RightsUnavailable()
-        }
-        requireRight(VIEW)
+        return replacement
     }
 
-    fun write(path: String, payload: JsonObject, key: String?): JsonObject {
-        val pair = synchronized(this) { requireRight(VIEW); current ?: throw SignInAgain() }
+    // The monitor protects publication only. Do not hold it across network I/O or waits.
+    fun updateRights(allowRefresh: Boolean = true, expired: Tokens? = null) {
+        while (true) {
+            checkActive()
+            val mine = Flight(epoch)
+            val running = synchronized(this) {
+                checkActive()
+                if (expired != null && expired !== current && verified) return
+                flight ?: mine.also { verified = false; flight = it }
+            }
+            if (running !== mine) {
+                try { running.await() } catch (e: Exception) {
+                    checkActive()
+                    if (running.generation != epoch || e is Obsolete) continue
+                    throw e
+                }
+                checkActive()
+                if (running.generation != epoch || expired != null && expired === current) continue
+                return
+            }
+            rechecking?.invoke(mine.generation, true, null)
+            try {
+                val pair = current ?: throw SignInAgain()
+                val answer = try {
+                    if (expired === pair) permissions(renew(pair)) else permissions(pair)
+                } catch (e: HttpFailure) {
+                    if (e.status == 401 && allowRefresh && expired == null) permissions(renew(pair))
+                    else throw e
+                }
+                synchronized(this) {
+                    checkActive()
+                    if (rights != answer) revision++
+                    rights = answer
+                    verified = true
+                    if (VIEW !in answer) throw Forbidden()
+                    flight = null
+                }
+                rechecking?.invoke(mine.generation, false, null)
+                mine.done.complete(Unit)
+                return
+            } catch (e: Exception) {
+                val reason = when (e) {
+                    is HttpFailure -> when (e.status) {
+                        401 -> SignInAgain()
+                        403 -> Forbidden()
+                        else -> RightsUnavailable("Сервер прав вернул HTTP ${e.status}.")
+                    }
+                    is InvalidData -> RightsUnavailable("Неверный формат ответа о правах.")
+                    is java.io.InterruptedIOException -> RightsUnavailable("Истекло время проверки прав.")
+                    is IOException -> RightsUnavailable("Связь прервалась при проверке прав.")
+                    else -> e
+                }
+                synchronized(this) {
+                    if (reason is Forbidden) { rights = emptySet(); revision++ }
+                    verified = false
+                    flight = null
+                }
+                rechecking?.invoke(mine.generation, false, reason)
+                mine.done.completeExceptionally(reason)
+                throw reason
+            }
+        }
+    }
+
+    fun write(path: String, payload: JsonObject, key: String?, expectedRevision: Long): JsonObject {
+        requireRight(VIEW)
+        val pair = synchronized(this) {
+            checkActive()
+            if (!verified || revision != expectedRevision) throw Changed()
+            current ?: throw SignInAgain()
+        }
+        ActionTrace.current.get()?.stage = ActionTrace.Stage.WRITE
         return try {
             api.write(path, pair, payload, key).jsonObject
         } catch (e: HttpFailure) {
             when (e.status) {
                 401 -> throw SignInAgain()
-                403 -> throw Forbidden()
+                403 -> throw Rejected()
                 in 400..499 -> if (e.status == 408) throw Uncertain() else throw e
                 else -> throw Uncertain()
             }
@@ -183,31 +277,28 @@ internal class Session(private val api: Api, initial: Tokens) {
     }
 
     fun read(path: String, right: String = VIEW): JsonElement {
-        val original = synchronized(this) { current ?: throw SignInAgain() }
-        requireRight(right)
-        val result = try {
-            api.read(path, original)
-        } catch (e: HttpFailure) {
-            when (e.status) {
-                403 -> { updateRights(false); throw Forbidden() }
-                401 -> {
-                    val next = rotate(original)
-                    requireRight(right)
-                    try {
-                        api.read(path, next)
-                    } catch (again: HttpFailure) {
-                        when (again.status) {
-                            401 -> throw SignInAgain()
-                            403 -> { updateRights(false); throw Forbidden() }
-                            else -> throw again
-                        }
+        var rotated = false
+        while (true) {
+            requireRight(right)
+            val pair = current ?: throw SignInAgain()
+            val result = try {
+                api.read(path, pair, this)
+            } catch (e: HttpFailure) {
+                checkActive()
+                when (e.status) {
+                    403 -> { updateRights(false); throw Forbidden() }
+                    401 -> {
+                        if (rotated) throw SignInAgain()
+                        rotated = true
+                        updateRights(false, pair)
+                        continue
                     }
+                    else -> throw e
                 }
-                else -> throw e
             }
+            requireRight(right)
+            return result
         }
-        requireRight(right)
-        return result
     }
 
     data class Queue(val rows: List<Ticket>, val incomplete: Boolean)

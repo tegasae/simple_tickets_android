@@ -126,7 +126,7 @@ internal fun JsonObject.parseTicket(requested: Long? = null): Ticket {
 
 internal data class Organization(val name: String, val address: String)
 internal data class Contact(val name: String, val phone: String)
-internal data class Choice(val id: Long, val name: String, val department: Long = 0)
+internal data class Choice(val id: Long, val name: String, val department: Long = 0, val enabled: Boolean = true)
 
 internal const val ADMIN = "admin.view"
 internal const val DEPT = "department.view"
