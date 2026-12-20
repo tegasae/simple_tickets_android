@@ -82,6 +82,9 @@ abstract class ScreenCases {
         waitFor("№26  ·  Обслуживание")
         ui.onNodeWithTag("ticket-42").assertDoesNotExist()
         ui.onNodeWithText("Садовая, 8").assertDoesNotExist()
+        ui.waitUntil(5000) {
+            ui.onAllNodes(hasTestTag("ticket-26") and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
         ui.onNodeWithTag("ticket-26").assertIsFocused()
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("ticket-18"))
         waitFor("Проверить подключение")

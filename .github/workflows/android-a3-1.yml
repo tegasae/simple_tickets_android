@@ -58,6 +58,8 @@ jobs:
           sudo chmod g+rw /dev/kvm
           test -w /dev/kvm
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      - name: Подготовить инструментацию до запуска эмулятора
+        run: ./gradlew assembleDebug assembleDebugAndroidTest
       - name: Проверить приложение на Android 11
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -75,19 +77,22 @@ jobs:
           script: |
             adb shell input keyevent 82
             echo "::notice::Android 11 booted"
-            ./gradlew --no-daemon connectedDebugAndroidTest
+            ./gradlew connectedDebugAndroidTest
       - name: Сводка проверок устройства
         if: always()
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           import xml.etree.ElementTree as ET
           tests = [t for p in Path("app/build/outputs/androidTest-results").rglob("TEST-*.xml")
                    for t in ET.parse(p).iter("testcase")]
           print(f"::notice::Device tests recorded = {len(tests)}")
           for t in tests:
               if t.find("failure") is not None or t.find("error") is not None:
-                  print(f"::error::Device test failed - {t.get('name')}")
+                  trace = t.findtext("failure") or t.findtext("error") or ""
+                  frames = re.findall(r"(?:ScreenCases|DeviceStorageTest|MainActivity)\.kt:\d+", trace)
+                  print(f"::error::Device test failed - {t.get('name')} {frames[:4]}")
           if not tests:
               raise SystemExit("No instrumentation results")
           PY

@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -311,7 +313,11 @@ private fun Queue(page: Page, reader: Reader) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(page.rows, key = { it.id }) { ticket ->
                 val focus = remember { FocusRequester() }
-                Box(Modifier.fillMaxWidth().focusRequester(focus).testTag("ticket-${ticket.id}")
+                // A clickable alone may decline focus in Android's touch input mode.
+                Box(Modifier.fillMaxWidth().focusRequester(focus)
+                    .focusProperties { canFocus = true }
+                    .onFocusChanged { if (it.isFocused && reader.focus == ticket.id) reader.focused() }
+                    .testTag("ticket-${ticket.id}")
                     .clickable {
                         reader.position(page.rows[scroll.firstVisibleItemIndex].id,
                             scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
@@ -327,7 +333,11 @@ private fun Queue(page: Page, reader: Reader) {
                         if (page.board != Board.MINE) Text(ticket.state, color = colors.primary)
                     }
                 }
-                if (reader.focus == ticket.id) LaunchedEffect(ticket.id) { focus.requestFocus(); reader.focused() }
+                if (reader.focus == ticket.id) LaunchedEffect(ticket.id) {
+                    snapshotFlow { scroll.layoutInfo.visibleItemsInfo.any { it.key == ticket.id } }.first { it }
+                    withFrameNanos { }
+                    if (reader.focus == ticket.id) focus.requestFocus()
+                }
             }
         }
     }
