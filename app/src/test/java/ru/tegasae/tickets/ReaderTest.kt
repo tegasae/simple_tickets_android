@@ -1,0 +1,264 @@
+package ru.tegasae.tickets
+
+import androidx.lifecycle.viewModelScope
+import java.util.UUID
+import kotlinx.serialization.json.*
+import java.util.concurrent.*
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.*
+import org.junit.Assert.*
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ReaderTest {
+    private val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val sample = SyntheticApi()
+    private val routes = CopyOnWriteArrayList<String>()
+    private lateinit var server: Loopback
+    private lateinit var reader: Reader
+
+    @Before fun setup() { Dispatchers.setMain(main) }
+    @After fun cleanup() {
+        if (::server.isInitialized) server.close()
+        Dispatchers.resetMain()
+        main.close()
+    }
+
+    private fun start(answer: (Query) -> Reply?) {
+        server = Loopback { q -> routes.add(q.path); answer(q) }
+        reader = Reader { server }
+    }
+
+    private fun runAction(action: Reader.() -> Unit): Page = runBlocking {
+        withContext(main) { reader.action() }
+        withTimeout(15000) { reader.page.first { !it.loading } }
+    }
+
+    private fun enter(name: String = "7") = runAction { login(name, UUID.randomUUID().toString()) }
+
+    @Test fun readOnlyRoundTripPreservesTicketsAndClearsBackStack() {
+        val snapshots = CopyOnWriteArrayList<String>()
+        val posts = CopyOnWriteArrayList<String>()
+        start { q ->
+            if (q.method != "GET") posts.add(q.method + " " + q.path)
+            val reply = sample.respond(q)
+            if (q.path == MINE) snapshots.add(requireNotNull(reply).json)
+            reply
+        }
+        enter()
+        runAction { open(42) }
+        runAction { refresh() }
+        runAction { back() }
+        runAction { logout() }
+        settle()
+        val login = runAction { back() }
+        assertFalse(login.signedIn)
+        assertNull(login.detailId)
+        assertTrue(login.rows.isEmpty() && login.companies.isEmpty() && login.contact == null)
+        assertEquals(2, snapshots.size)
+        assertEquals(snapshots.first(), snapshots.last())
+        assertEquals(listOf("POST $LOGIN", "POST $LOGOUT"), posts)
+    }
+
+    @Test fun listTimeoutRequiresManualRetry() {
+        val hold = CountDownLatch(1)
+        val reads = AtomicInteger()
+        start { q ->
+            if (q.path == MINE && reads.incrementAndGet() == 1) hold.await(20, TimeUnit.SECONDS)
+            sample.respond(q)
+        }
+        try {
+            val failed = enter()
+            assertTrue(failed.rows.isEmpty() && failed.error.contains("связь"))
+            assertEquals(1, reads.get())
+        } finally {
+            hold.countDown()
+        }
+        assertTrue(runAction { refresh() }.rows.isNotEmpty())
+        assertEquals(2, reads.get())
+    }
+
+    @Test fun noTicketRightNeverFetches() {
+        start(sample::respond)
+        val page = enter("denied")
+        assertTrue(page.error.contains("права"))
+        assertEquals(listOf(LOGIN, RIGHTS), routes)
+    }
+
+    @Test fun noContactAccessKeepsCard() {
+        start(sample::respond)
+        enter("limited")
+        val page = runAction { open(42) }
+        assertEquals(42L, page.rows.single().id)
+        assertFalse(page.contactAccess)
+        assertNull(page.contact)
+        assertFalse(CONTACT in routes)
+    }
+
+    @Test fun emptyInvalidOfflineForbiddenThenRecovery() {
+        val reads = AtomicInteger()
+        start { q ->
+            if (q.path == MINE) when (reads.incrementAndGet()) {
+                1 -> Reply(200, "[]")
+                2 -> Reply(200, "{")
+                3 -> null
+                4 -> Reply(403)
+                else -> sample.respond(q)
+            } else sample.respond(q)
+        }
+        val page = enter()
+        assertTrue(page.signedIn && page.error.isEmpty() && page.rows.isEmpty())
+        assertTrue(runAction { refresh() }.error.contains("повреждённые"))
+        assertTrue(runAction { refresh() }.error.contains("связь"))
+        assertTrue(runAction { refresh() }.error.contains("права"))
+        assertTrue(runAction { refresh() }.rows.isNotEmpty())
+        assertFalse(REFRESH in routes)
+        // Empty and failed responses must never trigger a broader query.
+        assertEquals(5, routes.count { it == MINE })
+        assertEquals(setOf(LOGIN, RIGHTS, MINE, CLIENT_PATH, "/admin/clients/2"), routes.toSet())
+    }
+
+    @Test fun forbiddenDirectoryChecksRightsAndFailsClosedOnBrokenVerification() {
+        var denied = false
+        var broken = false
+        start { q ->
+            when {
+                q.path == CONTACT -> { denied = true; Reply(403) }
+                q.path == RIGHTS && denied && broken -> null
+                else -> sample.respond(q)
+            }
+        }
+        enter()
+        val card = runAction { open(42) }
+        assertNull(card.contact)
+        assertEquals(1, card.rows.size)
+        assertEquals(3, routes.count { it == RIGHTS })
+        denied = false
+        broken = true
+        val blocked = runAction { refresh() }
+        assertTrue(blocked.error.isNotEmpty() && blocked.rows.isEmpty() && blocked.companies.isEmpty())
+        assertFalse(REFRESH in routes)
+    }
+
+    @Test fun reassignedRestoresNearestPosition() {
+        start(sample::respond)
+        enter("move")
+        runAction { position(42, 0, 30); open(42) }
+        val page = runAction { refresh() }
+        assertNull(page.detailId)
+        assertTrue(page.message.contains("42"))
+        assertEquals(listOf(26L,18L), page.rows.map { it.id })
+        assertEquals(26L, reader.focus)
+        assertEquals(0, reader.restoredOffset)
+    }
+
+    @Test fun lateOldContactAfterReplacement() = staleContact(false)
+    @Test fun lateOldContactAfterRevocation() = staleContact(true)
+
+    private fun staleContact(revoke: Boolean) {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val cards = AtomicInteger()
+        start { q ->
+            when {
+                q.path == RIGHTS && entered.count == 0L && revoke ->
+                    Reply(200, """{"permissions":["ticket.view","client.view"]}""")
+                q.path == CARD && cards.incrementAndGet() == 2 -> Reply(200,
+                    sample.respond(q)!!.json.replace("\"contact_user_id\":12", "\"contact_user_id\":13"))
+                q.path == CONTACT -> {
+                    entered.countDown()
+                    release.await(6, TimeUnit.SECONDS)
+                    sample.respond(q)
+                }
+                q.path == "/admin/users/13" -> Reply(200,
+                    """{"client_id":1,"employee_id":13,"first_name":"Новый","last_name":"","phone":""}""")
+                else -> sample.respond(q)
+            }
+        }
+        enter()
+        runBlocking(main) { reader.open(42) }
+        assertTrue(entered.await(6, TimeUnit.SECONDS))
+        val updated = runAction { refresh() }
+        assertEquals(if (revoke) null else "Новый", updated.contact?.name)
+        release.countDown()
+        settle()
+        assertSame(updated, reader.page.value)
+        if (revoke) assertFalse("/admin/users/13" in routes)
+    }
+
+    private fun settle() = runBlocking(main) {
+        withTimeout(8000) { reader.viewModelScope.coroutineContext.job.children.toList().joinAll() }
+    }
+
+    @Test fun previousEmployees401CannotRenewNewSession() = secondEmployee(401)
+    @Test fun previousEmployeesDataCannotReplaceNewSession() = secondEmployee(200)
+
+    @Test fun exitDuringRotationRevokesOnlyLatePair() {
+        val rotated = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var expected = ""
+        var correctLogout = false
+        start { q ->
+            when (q.path) {
+                CARD -> Reply(401)
+                REFRESH -> {
+                    val fresh = sample.respond(q)!!
+                    expected = Json.parseToJsonElement(fresh.json).jsonObject.string("refresh_token")
+                    rotated.countDown()
+                    release.await(8, TimeUnit.SECONDS)
+                    fresh
+                }
+                LOGOUT -> {
+                    correctLogout = Json.parseToJsonElement(q.body).jsonObject.string("refresh_token") == expected
+                    sample.respond(q)
+                }
+                else -> sample.respond(q)
+            }
+        }
+        enter()
+        runBlocking(main) { reader.open(42) }
+        assertTrue(rotated.await(5, TimeUnit.SECONDS))
+        runBlocking(main) { reader.logout() }
+        val current = enter("8")
+        release.countDown()
+        settle()
+        assertSame(current, reader.page.value)
+        assertEquals(1, routes.count { it == LOGOUT })
+        assertTrue(correctLogout)
+        assertEquals(39L, runAction { refresh() }.rows.single().id)
+    }
+
+    private fun secondEmployee(status: Int) {
+        val first = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        start { q ->
+            when (q.path) {
+                CARD -> {
+                    val old = sample.respond(q)
+                    first.countDown()
+                    release.await(6, TimeUnit.SECONDS)
+                    if (status == 401) Reply(401) else old
+                }
+                LOGOUT -> null
+                else -> sample.respond(q)
+            }
+        }
+        enter()
+        runBlocking(main) { reader.open(42) }
+        assertTrue(first.await(6, TimeUnit.SECONDS))
+        runBlocking(main) {
+            reader.logout()
+            assertFalse(reader.page.value.signedIn)
+            assertTrue(reader.page.value.rows.isEmpty())
+        }
+        val next = enter("8")
+        assertEquals(39L, next.rows.single().id)
+        release.countDown()
+        settle()
+        assertFalse(REFRESH in routes)
+        assertSame(next, reader.page.value)
+    }
+}
